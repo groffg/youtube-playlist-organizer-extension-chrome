@@ -1,5 +1,5 @@
 {
-  "name": "playlist-organizer-extension-chrome",
+  "name": "youtube-playlist-organizer-extension-chrome",
   "version": "1.0.0",
   "private": true,
   "description": "Chrome extension: sort and clean up YouTube playlists and Watch Later",

@@ -59,7 +59,7 @@ No API permissions (storage, tabs, etc.) are requested. Saved data lives in yout
 ## Privacy Practices Tab
 - Remote code: No. All code is in the package.
 - Data collected: none transmitted to the developer. Data is read from the page (video titles, channels, durations, watch progress) and used only locally.
-- Privacy policy URL: https://github.com/groffg/playlist-organizer-extension-chrome/blob/main/PRIVACY.md (publish the repo first)
+- Privacy policy URL: https://github.com/groffg/youtube-playlist-organizer-extension-chrome/blob/main/PRIVACY.md (publish the repo first)
 
 ## Version History
 

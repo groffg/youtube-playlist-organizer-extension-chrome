@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=$(jq -r .version manifest.json)
-out="${1:-../playlist-organizer-extension-chrome-$version.zip}"
+out="${1:-../youtube-playlist-organizer-extension-chrome-$version.zip}"
 rm -f "$out"
 zip -q "$out" manifest.json logic.js content.js icon16.png icon48.png icon128.png
 unzip -l "$out"
