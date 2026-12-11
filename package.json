@@ -4,7 +4,7 @@
   "private": true,
   "description": "Chrome extension: sort and clean up YouTube playlists and Watch Later",
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test test/*.test.js",
     "check": "node scripts/check.js",
     "package": "bash scripts/package.sh"
   },
