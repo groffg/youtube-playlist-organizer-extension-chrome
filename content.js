@@ -1,0 +1,316 @@
+/* Playlist Organizer for YouTube. Runs in the page's own JavaScript world (see manifest
+ * "world": "MAIN") because it needs the video data and session settings YouTube keeps there. */
+(function () {
+  'use strict';
+  if (window.__playlistOrganizerLoaded) return;
+  window.__playlistOrganizerLoaded = true;
+
+  const L = window.PlaylistOrganizerLogic;
+  const ORIGIN = 'https://www.youtube.com';
+  const STORE_PREFIX = 'playlist-organizer:v1:';
+  const BATCH = 50;
+
+  let host = null;     // shadow host element
+  let ui = null;       // refs into the shadow DOM
+  let busy = false;
+
+  /* ---------- reading the page ---------- */
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const listId = () => new URL(location.href).searchParams.get('list');
+  const onPlaylistPage = () => location.pathname === '/playlist' && !!listId();
+  const rows = () => Array.from(document.querySelectorAll('ytd-playlist-video-renderer'));
+
+  function readRow(el) {
+    const d = el.data || {};
+    const text = (t) => (t && (t.simpleText || (t.runs && t.runs.map((r) => r.text).join('')))) || '';
+
+    let duration = d.lengthSeconds != null ? Number(d.lengthSeconds) : null;
+    if (duration == null || Number.isNaN(duration)) {
+      const badge = el.querySelector('ytd-thumbnail-overlay-time-status-renderer, badge-shape .badge-shape-wiz__text');
+      duration = badge ? L.parseDuration(badge.textContent) : null;
+    }
+
+    let watchedPercent = null;
+    const overlays = d.thumbnailOverlays || [];
+    const resume = overlays.find((o) => o.thumbnailOverlayResumePlaybackRenderer);
+    if (resume) watchedPercent = Number(resume.thumbnailOverlayResumePlaybackRenderer.percentDurationWatched);
+    else {
+      const bar = el.querySelector('ytd-thumbnail-overlay-resume-playback-renderer #progress');
+      const m = bar && /([\d.]+)%/.exec(bar.style.width || '');
+      if (m) watchedPercent = Number(m[1]);
+    }
+    if (Number.isNaN(watchedPercent)) watchedPercent = null;
+
+    let channel = text(d.shortBylineText);
+    if (!channel) {
+      const a = el.querySelector('ytd-channel-name a');
+      channel = a ? a.textContent.trim() : '';
+    }
+
+    return {
+      videoId: d.videoId || '',
+      setVideoId: d.setVideoId || '',
+      title: text(d.title) || (el.querySelector('#video-title') || {}).textContent || '(untitled)',
+      channel,
+      duration: Number.isFinite(duration) ? duration : null,
+      watchedPercent,
+    };
+  }
+
+  const readAll = () => rows().map(readRow).filter((it) => it.videoId);
+
+  // Playlists load ~100 videos at a time as you scroll; scroll until nothing more appears.
+  async function loadEverything(onProgress) {
+    const startY = window.scrollY;
+    let last = -1, still = 0;
+    while (still < 3) {
+      const n = rows().length;
+      onProgress('Loading videos… ' + n);
+      still = n === last ? still + 1 : 0;
+      last = n;
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      await sleep(700);
+    }
+    window.scrollTo(0, startY);
+    return readAll();
+  }
+
+  /* ---------- "added on" tracking (YouTube does not show it) ---------- */
+
+  function loadSeen(id) {
+    try { return JSON.parse(localStorage.getItem(STORE_PREFIX + id)) || {}; } catch (e) { return {}; }
+  }
+  function saveSeen(id, map) {
+    try { localStorage.setItem(STORE_PREFIX + id, JSON.stringify(map)); } catch (e) { /* storage full or blocked */ }
+  }
+  // Record first-seen time for new videos; forget videos no longer in the playlist.
+  // Only call with the COMPLETE list, or removed-looking videos would be forgotten.
+  function updateSeen(id, items, complete) {
+    const map = loadSeen(id);
+    const now = Date.now();
+    let changed = false;
+    for (const it of items) if (map[it.videoId] == null) { map[it.videoId] = now; changed = true; }
+    if (complete) {
+      const live = new Set(items.map((i) => i.videoId));
+      for (const k of Object.keys(map)) if (!live.has(k)) { delete map[k]; changed = true; }
+    }
+    if (changed) saveSeen(id, map);
+    return map;
+  }
+
+  /* ---------- talking to YouTube ---------- */
+
+  const cfg = (k) => (window.ytcfg && window.ytcfg.get ? window.ytcfg.get(k) : undefined);
+
+  async function sha1Hex(s) {
+    const buf = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(s));
+    return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function editPlaylist(playlistId, actions) {
+    const cookie = (n) => { const m = document.cookie.match(new RegExp('(?:^|;\\s*)' + n + '=([^;]+)')); return m && m[1]; };
+    const sapisid = cookie('SAPISID') || cookie('__Secure-3PAPISID');
+    const context = cfg('INNERTUBE_CONTEXT');
+    if (!sapisid || !context) throw new Error('Not signed in to YouTube, or the page is not ready.');
+
+    const ts = Math.floor(Date.now() / 1000);
+    const hash = await sha1Hex(ts + ' ' + sapisid + ' ' + ORIGIN);
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: 'SAPISIDHASH ' + ts + '_' + hash,
+      'X-Origin': ORIGIN,
+      'X-Goog-AuthUser': String(cfg('SESSION_INDEX') || 0),
+      'X-Youtube-Client-Name': String(cfg('INNERTUBE_CONTEXT_CLIENT_NAME') || 1),
+      'X-Youtube-Client-Version': String(cfg('INNERTUBE_CONTEXT_CLIENT_VERSION') || ''),
+    };
+    const delegated = cfg('DELEGATED_SESSION_ID');
+    if (delegated) headers['X-Goog-PageId'] = delegated;
+
+    const key = cfg('INNERTUBE_API_KEY');
+    const url = ORIGIN + '/youtubei/v1/browse/edit_playlist?prettyPrint=false' + (key ? '&key=' + encodeURIComponent(key) : '');
+    const res = await fetch(url, {
+      method: 'POST', credentials: 'include', headers,
+      body: JSON.stringify({ context, playlistId, actions }),
+    });
+    if (!res.ok) throw new Error('YouTube refused the change (HTTP ' + res.status + '). You may not be able to edit this playlist.');
+    const json = await res.json();
+    if (json.status && json.status !== 'STATUS_SUCCEEDED') throw new Error('YouTube reported: ' + json.status);
+  }
+
+  async function applyActions(playlistId, actions, label) {
+    const batches = L.chunk(actions, BATCH);
+    for (let i = 0; i < batches.length; i++) {
+      setStatus(label + ' ' + Math.min((i + 1) * BATCH, actions.length) + ' / ' + actions.length + '…');
+      await editPlaylist(playlistId, batches[i]);
+      await sleep(250);
+    }
+  }
+
+  /* ---------- operations ---------- */
+
+  async function run(fn) {
+    if (busy) return;
+    busy = true; setButtons(false);
+    try { await fn(); }
+    catch (e) { setStatus('Error: ' + (e && e.message ? e.message : e), true); }
+    finally { busy = false; setButtons(true); }
+  }
+
+  async function doSort(key, dir) {
+    const id = listId();
+    const items = await loadEverything(setStatus);
+    updateSeen(id, items, true);
+    const bad = items.filter((i) => !i.setVideoId);
+    if (bad.length) throw new Error(bad.length + ' videos could not be read; YouTube may have changed its page.');
+    if (items.length < 2) { setStatus('Nothing to sort.'); return; }
+    const sorted = L.sortItems(items, key, dir);
+    await applyActions(id, L.buildMoveActions(sorted.map((i) => i.setVideoId)), 'Reordering');
+    setStatus('Done. Reloading…'); await sleep(600); location.reload();
+  }
+
+  async function doRemove(kind) {
+    const id = listId();
+    const items = await loadEverything(setStatus);
+    const seen = updateSeen(id, items, true);
+    let picked, what;
+    if (kind === 'old') {
+      const days = clampInt(ui.days.value, 1, 3650, 30);
+      picked = L.selectOlderThan(items, seen, Date.now(), days);
+      what = 'added more than ' + days + ' days ago (since the extension first saw them)';
+    } else {
+      const pct = clampInt(ui.pct.value, 1, 100, 80);
+      picked = L.selectWatched(items, pct);
+      what = 'watched ' + pct + '% or more';
+    }
+    if (!picked.length) { setStatus('No videos ' + what + '.'); return; }
+    if (picked.some((i) => !i.setVideoId)) throw new Error('Some videos could not be read; YouTube may have changed its page.');
+    const ok = await confirmDialog(picked, what, items.length);
+    if (!ok) { setStatus('Cancelled. Nothing was removed.'); return; }
+    await applyActions(id, L.buildRemoveActions(picked.map((i) => i.setVideoId)), 'Removing');
+    const map = loadSeen(id); picked.forEach((i) => delete map[i.videoId]); saveSeen(id, map);
+    setStatus('Removed ' + picked.length + '. Reloading…'); await sleep(600); location.reload();
+  }
+
+  const clampInt = (v, lo, hi, dflt) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt; };
+
+  /* ---------- UI (shadow DOM so YouTube's CSS cannot touch it) ---------- */
+
+  const CSS = `
+    :host { all: initial; }
+    * { box-sizing: border-box; font-family: Roboto, Arial, sans-serif; }
+    .wrap { position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; color: #0f0f0f; }
+    .dark .panel, .dark .modal { background: #212121; color: #f1f1f1; border-color: #3f3f3f; }
+    .fab { border: 0; border-radius: 18px; padding: 9px 16px; font-size: 14px; font-weight: 500; cursor: pointer;
+           background: #0f0f0f; color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+    .dark .fab { background: #f1f1f1; color: #0f0f0f; }
+    .panel { width: 290px; margin-bottom: 8px; padding: 14px; border-radius: 12px; border: 1px solid #ddd;
+             background: #fff; box-shadow: 0 4px 18px rgba(0,0,0,.3); font-size: 13px; }
+    .panel[hidden] { display: none; }
+    h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; opacity: .7; }
+    .sec + .sec { margin-top: 14px; }
+    .row { display: flex; gap: 6px; margin-bottom: 6px; align-items: center; }
+    .row button { flex: 1; }
+    button.act { border: 1px solid #aaa; background: transparent; color: inherit; border-radius: 8px; padding: 7px 8px;
+                 font-size: 13px; cursor: pointer; }
+    button.act:hover:not(:disabled) { background: rgba(128,128,128,.18); }
+    button.act:disabled { opacity: .45; cursor: default; }
+    button.danger { border-color: #c5221f; color: #c5221f; }
+    .dark button.danger { color: #ff8a80; border-color: #ff8a80; }
+    input[type=number] { width: 58px; padding: 4px; border-radius: 6px; border: 1px solid #aaa; background: transparent; color: inherit; }
+    .status { margin-top: 12px; min-height: 16px; font-size: 12px; opacity: .85; }
+    .status.err { color: #c5221f; opacity: 1; } .dark .status.err { color: #ff8a80; }
+    .note { font-size: 11px; opacity: .65; margin-top: 8px; line-height: 1.35; }
+    .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 2147483001; }
+    .modal { width: 440px; max-width: 92vw; max-height: 80vh; overflow: auto; background: #fff; border-radius: 12px; border: 1px solid #ddd; padding: 18px; font-size: 14px; }
+    .modal h2 { margin: 0 0 8px; font-size: 18px; }
+    .modal ul { margin: 8px 0; padding-left: 18px; font-size: 13px; }
+    .modal .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  `;
+
+  function el(tag, props, ...kids) {
+    const n = document.createElement(tag);
+    Object.assign(n, props || {});
+    kids.forEach((k) => n.append(k));
+    return n;
+  }
+
+  function mount() {
+    if (host) return;
+    host = el('div');
+    const root = host.attachShadow({ mode: 'open' });
+    root.append(el('style', { textContent: CSS }));
+
+    const wrap = el('div', { className: 'wrap' });
+    const panel = el('div', { className: 'panel', hidden: true });
+    const fab = el('button', { className: 'fab', textContent: 'Organize' });
+    fab.addEventListener('click', () => { panel.hidden = !panel.hidden; });
+
+    const btn = (label, fn, cls) => {
+      const b = el('button', { className: 'act ' + (cls || ''), textContent: label });
+      b.addEventListener('click', () => run(fn));
+      return b;
+    };
+
+    const days = el('input', { type: 'number', value: 30, min: 1, max: 3650 });
+    const pct = el('input', { type: 'number', value: 80, min: 1, max: 100 });
+
+    panel.append(
+      el('div', { className: 'sec' }, el('h3', { textContent: 'Sort by duration' }),
+        el('div', { className: 'row' }, btn('Shortest first', () => doSort('duration', 'asc')), btn('Longest first', () => doSort('duration', 'desc')))),
+      el('div', { className: 'sec' }, el('h3', { textContent: 'Sort by channel' }),
+        el('div', { className: 'row' }, btn('A → Z', () => doSort('channel', 'asc')), btn('Z → A', () => doSort('channel', 'desc')))),
+      el('div', { className: 'sec' }, el('h3', { textContent: 'Clean up' }),
+        el('div', { className: 'row' }, btn('Remove added over', () => doRemove('old'), 'danger'), days, el('span', { textContent: 'days' })),
+        el('div', { className: 'row' }, btn('Remove watched at least', () => doRemove('watched'), 'danger'), pct, el('span', { textContent: '%' }))),
+    );
+    const status = el('div', { className: 'status' });
+    panel.append(status, el('div', { className: 'note', textContent:
+      'You will be shown the list and asked to confirm before anything is removed. Sorting rewrites the playlist order, and works best when the playlist sort is set to Manual. "Added" is based on when this extension first saw each video.' }));
+
+    wrap.append(panel, fab);
+    root.append(wrap);
+    document.documentElement.append(host);
+    ui = { root, wrap, panel, status, days, pct, buttons: () => root.querySelectorAll('button.act') };
+    syncTheme();
+    new MutationObserver(syncTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['dark'] });
+
+    // Passively record first-seen times for what is already loaded.
+    setTimeout(() => { if (listId()) updateSeen(listId(), readAll(), false); }, 2500);
+  }
+
+  function unmount() { if (host) { host.remove(); host = null; ui = null; } }
+  function syncTheme() { if (ui) ui.wrap.classList.toggle('dark', document.documentElement.hasAttribute('dark')); }
+  function setStatus(msg, isErr) { if (ui) { ui.status.textContent = msg; ui.status.classList.toggle('err', !!isErr); } }
+  function setButtons(on) { if (ui) ui.buttons().forEach((b) => { b.disabled = !on; }); }
+
+  function confirmDialog(picked, what, total) {
+    return new Promise((resolve) => {
+      const list = el('ul');
+      picked.slice(0, 12).forEach((p) => list.append(el('li', { textContent: p.title + (p.channel ? ' — ' + p.channel : '') })));
+      if (picked.length > 12) list.append(el('li', { textContent: '…and ' + (picked.length - 12) + ' more' }));
+      const done = (v) => { w.remove(); resolve(v); };
+      const cancel = el('button', { className: 'act', textContent: 'Cancel' });
+      const go = el('button', { className: 'act danger', textContent: 'Remove ' + picked.length + ' video' + (picked.length === 1 ? '' : 's') });
+      cancel.addEventListener('click', () => done(false));
+      go.addEventListener('click', () => done(true));
+      const modal = el('div', { className: 'modal' },
+        el('h2', { textContent: 'Remove ' + picked.length + ' of ' + total + ' videos?' }),
+        el('div', { textContent: 'Videos ' + what + ':' }), list,
+        el('div', { textContent: 'This cannot be undone from the extension.' }),
+        el('div', { className: 'btns' }, cancel, go));
+      const scrim = el('div', { className: 'scrim' }, modal);
+      scrim.addEventListener('click', (e) => { if (e.target === scrim) done(false); });
+      const dark = document.documentElement.hasAttribute('dark');
+      const w = el('div', { className: dark ? 'dark' : '' }, scrim);
+      ui.root.append(w);
+    });
+  }
+
+  /* ---------- lifecycle: YouTube is a single-page app ---------- */
+
+  function refresh() { onPlaylistPage() ? mount() : unmount(); }
+  document.addEventListener('yt-navigate-finish', refresh);
+  window.addEventListener('popstate', refresh);
+  refresh();
+})();

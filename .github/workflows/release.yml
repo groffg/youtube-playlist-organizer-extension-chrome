@@ -1,0 +1,29 @@
+name: Release
+# Runs after "Tag version" (tags created with the default token cannot trigger other
+# workflows directly). Attaches the Chrome Web Store upload zip to a GitHub release.
+on:
+  workflow_run:
+    workflows: ["Tag version"]
+    types: [completed]
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Create the release if this version has none
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version manifest.json)
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists"; exit 0
+          fi
+          bash scripts/package.sh "$RUNNER_TEMP/playlist-organizer-$version.zip"
+          gh release create "$tag" "$RUNNER_TEMP/playlist-organizer-$version.zip" \
+            --verify-tag --title "$tag" --generate-notes
