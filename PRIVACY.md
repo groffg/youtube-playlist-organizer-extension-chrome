@@ -9,7 +9,7 @@ Playlist Organizer for YouTube ("the extension") is published by Garrett M. Grof
 
 ## What the extension does on your device
 - On `youtube.com` playlist pages (including Watch Later) it reads the list of videos shown on the page: video ID, title, channel name, duration, how long ago it was published and how much of each video you have watched. This is used only to sort the list and to find videos to remove.
-- When you click a sort or remove button, it sends the change to YouTube (`youtube.com/youtubei/v1/browse/edit_playlist`) using your existing signed-in YouTube session, exactly as YouTube's own page does. This is the only network request it makes, and it goes only to YouTube. Nothing is removed until you confirm it in a dialog that lists the videos.
+- When you click a sort or remove button, it sends the change to YouTube (`youtube.com/youtubei/v1/browse/edit_playlist`) using your existing signed-in YouTube session, exactly as YouTube's own page does. When you remove old videos, it may also ask YouTube for a video's exact publication date (`youtube.com/youtubei/v1/player`, sending the video ID). These are the only network requests it makes, and they go only to YouTube. Nothing is removed until you confirm it in a dialog that lists the videos.
 - It does not read or send your password, and does not read pages other than YouTube.
 
 ## What the extension stores

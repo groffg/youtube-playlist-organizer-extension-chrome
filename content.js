@@ -8,6 +8,7 @@
   const L = window.PlaylistOrganizerLogic;
   const ORIGIN = 'https://www.youtube.com';
   const BATCH = 50;
+  const LISTED = 12; // videos named in the confirmation dialog
 
   let host = null;     // shadow host element
   let ui = null;       // refs into the shadow DOM
@@ -51,12 +52,13 @@
 
     // e.g. "54K • 11h ago"
     const info = text(d.videoInfo) || (el.querySelector('#video-info') || {}).textContent || '';
-    const ageDays = L.parseAgeDays(info);
-    const published = ageDays == null ? '' : info.split('•').pop().trim();
+    const ageRange = L.parseAgeRange(info);
+    const published = ageRange ? info.split('•').pop().trim() : '';
 
     return {
-      ageDays,
+      ageRange,
       published,
+      upcoming: !!d.upcomingEventData,
       videoId: d.videoId || '',
       setVideoId: d.setVideoId || '',
       title: text(d.title) || (el.querySelector('#video-title') || {}).textContent || '(untitled)',
@@ -153,6 +155,21 @@
     }
   }
 
+  // The exact publication time (ms) from the service YouTube's player uses, or null.
+  async function fetchPublished(videoId) {
+    const context = cfg('INNERTUBE_CONTEXT');
+    if (!context) return null;
+    const res = await fetch(ORIGIN + '/youtubei/v1/player?prettyPrint=false', {
+      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ context, videoId }), signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const info = data.microformat && data.microformat.playerMicroformatRenderer;
+    const ms = Date.parse((info && (info.publishDate || info.uploadDate)) || '');
+    return Number.isFinite(ms) ? ms : null;
+  }
+
   /* ---------- operations ---------- */
 
   async function run(fn) {
@@ -174,19 +191,42 @@
     setStatus('Done. Reloading…'); await sleep(600); location.reload();
   }
 
+  // Videos published more than `days` days ago. Exact dates are fetched only where the
+  // rounded label cannot settle it; a video whose date cannot be checked is kept.
+  async function findOld(id, items, days) {
+    const lookup = async (list) => {
+      const dates = await L.lookupAll(list.map((i) => i.videoId), (videoId) => {
+        if (listId() !== id) throw new Error('left the playlist');
+        return fetchPublished(videoId);
+      }, { onProgress: (n, of) => setStatus('Checking publication dates… ' + n + ' / ' + of) });
+      if (listId() !== id) throw new Error('You left the playlist. Nothing was changed.');
+      list.forEach((i) => { i.publishedMs = dates.get(i.videoId); });
+    };
+
+    const candidates = items.filter((i) => !i.upcoming);
+    const unsure = candidates.filter((i) => L.ageVerdict(i.ageRange, days) === 'check');
+    await lookup(unsure);
+    const now = Date.now();
+    const picked = candidates.filter((i) => {
+      const verdict = L.ageVerdict(i.ageRange, days);
+      return verdict === 'old' || (verdict === 'check' && i.publishedMs != null && L.isOlderThan(i.publishedMs, now, days));
+    });
+    const unchecked = unsure.filter((i) => i.publishedMs == null).length;
+    // Real dates for the videos the confirmation dialog lists by name.
+    await lookup(picked.slice(0, LISTED).filter((i) => i.publishedMs == null));
+    return { picked, unchecked };
+  }
+
   async function doRemove(kind) {
     const id = listId();
     const items = await loadEverything(setStatus);
     let picked, what;
     if (kind === 'old') {
       const days = clampInt(ui.days.value, 1, 3650, 30);
-      picked = L.selectPublishedOlderThan(items, days);
+      const found = await findOld(id, items, days);
+      picked = found.picked;
       what = 'published more than ' + days + ' days ago';
-      const unknown = items.filter((i) => i.ageDays == null).length;
-      if (unknown === items.length && items.length) {
-        throw new Error('Could not read any publication dates. This option needs YouTube set to English.');
-      }
-      if (unknown) what += ' (' + unknown + ' with no readable date will be kept)';
+      if (found.unchecked) what += ' (' + found.unchecked + ' could not be checked and will be kept)';
     } else {
       const pct = clampInt(ui.pct.value, 1, 100, 80);
       picked = L.selectWatched(items, pct);
@@ -297,7 +337,7 @@
     );
     const status = el('div', { className: 'status' });
     panel.append(status, el('div', { className: 'note', textContent:
-      'You will be shown the list and asked to confirm before anything is removed. Sorting rewrites the playlist order, and works best when the playlist sort is set to Manual. Publication age comes from YouTube’s rounded labels (such as "3w ago" or "2mo ago").' }));
+      'You will be shown the list and asked to confirm before anything is removed. Sorting rewrites the playlist order, and works best when the playlist sort is set to Manual. Removing old videos goes by publication date; checking exact dates can take a moment.' }));
 
     wrap.append(panel, fab);
     root.append(wrap);
@@ -340,8 +380,11 @@
   function confirmDialog(picked, what, total) {
     return new Promise((resolve) => {
       const list = el('ul');
-      picked.slice(0, 12).forEach((p) => list.append(el('li', { textContent: p.title + (p.channel ? ' — ' + p.channel : '') + (p.published ? ' (' + p.published + ')' : '') })));
-      if (picked.length > 12) list.append(el('li', { textContent: '…and ' + (picked.length - 12) + ' more' }));
+      const when = (p) => p.publishedMs != null
+        ? 'published ' + new Date(p.publishedMs).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+        : p.published;
+      picked.slice(0, LISTED).forEach((p) => list.append(el('li', { textContent: p.title + (p.channel ? ' — ' + p.channel : '') + (when(p) ? ' (' + when(p) + ')' : '') })));
+      if (picked.length > LISTED) list.append(el('li', { textContent: '…and ' + (picked.length - LISTED) + ' more' }));
       const done = (v) => { w.remove(); resolve(v); };
       const cancel = el('button', { className: 'act', textContent: 'Cancel' });
       const go = el('button', { className: 'act danger', textContent: 'Remove ' + picked.length + ' video' + (picked.length === 1 ? '' : 's') });

@@ -20,9 +20,9 @@ Playlist Organizer for YouTube adds an Organize button to your playlist pages an
 
 You always see the list of videos and confirm before anything is removed.
 
-Good to know: publication age comes from YouTube's rounded labels such as "3w ago" or "2mo ago", so it is approximate, and that option needs YouTube in English. Watched progress is read from YouTube's red progress bar. Sorting rewrites the playlist's manual order, so set the playlist sort to Manual to see the result. The extension uses the same internal request YouTube's own page uses to edit playlists, which YouTube may change at any time.
+Good to know: where YouTube's rounded label (such as "1mo ago") is not enough, the extension looks up the video's exact publication date from YouTube, which can take a moment on large lists. Watched progress is read from YouTube's red progress bar. Sorting rewrites the playlist's manual order, so set the playlist sort to Manual to see the result. The extension uses the same internal request YouTube's own page uses to edit playlists, which YouTube may change at any time.
 
-PRIVACY: The extension collects nothing and sends nothing anywhere except the edits you ask for, which go to YouTube from your own signed-in session. It stores nothing.
+PRIVACY: The extension collects nothing and sends nothing anywhere except the edits you ask for and publication-date lookups, which go to YouTube from your own signed-in session. It stores nothing.
 
 Not affiliated with or endorsed by YouTube or Google.
 
@@ -66,4 +66,4 @@ No API permissions (storage, tabs, etc.) are requested, and nothing is stored.
 | Version | Date | Notes |
 |---------|------|-------|
 | 1.0.0 | 2026-12-11 | Initial version: sort by duration/channel, remove watched, remove old. |
-| 1.0.1 | 2026-12-12 | Large playlists: loads every video before sorting or removing, and stops with an error instead of acting on a partial list. "Remove old" now goes by publication date instead of when the video was added. |
+| 1.0.1 | 2026-12-12 | Large playlists: loads every video before sorting or removing, and stops with an error instead of acting on a partial list. "Remove old" now goes by exact publication date instead of when the video was added. |

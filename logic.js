@@ -47,22 +47,52 @@
       .map((p) => p.item);
   }
 
-  // YouTube only shows a rounded age such as "3h ago", "2w ago", "Streamed 5mo ago" or
-  // "1 year ago". Returns the number of days that label guarantees (2w -> 14), or null if
-  // there is no such label (non-English page, upcoming or live video).
-  const UNIT_DAYS = { s: 1 / 86400, mi: 1 / 1440, h: 1 / 24, d: 1, w: 7, mo: 30, y: 365 };
-  function parseAgeDays(text) {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  // The playlist only shows a rounded age such as "3h ago", "2w ago" or "Streamed 5mo ago".
+  // Returns the range of days the true age can fall in, deliberately a little wide, or null
+  // if there is no such label (non-English page, live video).
+  const UNIT_DAYS = { s: [1 / 86400, 1 / 86400], mi: [1 / 1440, 1 / 1440], h: [1 / 24, 1 / 24], d: [1, 1], w: [7, 7], mo: [28, 31], y: [365, 366] };
+  function parseAgeRange(text) {
     const m = /(\d+)\s*(seconds?|secs?|s|minutes?|mins?|months?|mo|m|hours?|hrs?|h|days?|d|weeks?|wks?|w|years?|yrs?|y)\s+ago\b/i
       .exec(typeof text === 'string' ? text : '');
     if (!m) return null;
     const u = m[2].toLowerCase();
     const key = u.startsWith('mo') ? 'mo' : u.startsWith('m') ? 'mi' : u[0];
-    return Number(m[1]) * UNIT_DAYS[key];
+    const n = Number(m[1]);
+    return { min: Math.max(0, n * UNIT_DAYS[key][0] - 1), max: (n + 1) * UNIT_DAYS[key][1] + 1 };
   }
 
-  // Items published at least `days` days ago. Items with no known age are never selected.
-  function selectPublishedOlderThan(items, days) {
-    return items.filter((it) => typeof it.ageDays === 'number' && it.ageDays >= days);
+  // 'old' / 'new' when the label alone settles "more than `days` days old", else 'check'.
+  function ageVerdict(range, days) {
+    if (!range) return 'check';
+    if (range.min > days) return 'old';
+    if (range.max <= days) return 'new';
+    return 'check';
+  }
+
+  const isOlderThan = (publishedMs, now, days) => now - publishedMs > days * DAY_MS;
+
+  // Looks up each id, a few at a time. Returns Map(id -> result or null). Gives up after
+  // `maxFailures` failures in a row so a throttled or changed service is not hammered.
+  async function lookupAll(ids, lookupOne, options) {
+    const { concurrency = 4, maxFailures = 10, onProgress } = options || {};
+    const results = new Map(ids.map((id) => [id, null]));
+    const queue = Array.from(results.keys());
+    let next = 0, done = 0, failures = 0;
+    async function worker() {
+      while (next < queue.length && failures < maxFailures) {
+        const id = queue[next++];
+        let value = null;
+        try { value = await lookupOne(id); } catch (e) { value = null; }
+        if (value == null) failures++;
+        else { failures = 0; results.set(id, value); }
+        done++;
+        if (onProgress) onProgress(done, queue.length);
+      }
+    }
+    await Promise.all(Array.from({ length: concurrency }, worker));
+    return results;
   }
 
   // Items whose watched percentage is at least `percent`.
@@ -119,7 +149,7 @@
   }
 
   const api = {
-    waitForAll, parseDuration, parseAgeDays, sortItems, selectPublishedOlderThan, selectWatched,
+    waitForAll, parseDuration, parseAgeRange, ageVerdict, isOlderThan, lookupAll, sortItems, selectWatched,
     buildMoveActions, buildRemoveActions, chunk,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

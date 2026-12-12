@@ -27,26 +27,56 @@ test('sort by channel is case-insensitive, stable, empty last', () => {
 
 test('unknown sort key throws', () => assert.throws(() => L.sortItems([], 'nope', 'asc')));
 
-test('parseAgeDays reads YouTube age labels', () => {
-  assert.equal(L.parseAgeDays('54K • 11h ago'), 11 / 24);
-  assert.equal(L.parseAgeDays('3d ago'), 3);
-  assert.equal(L.parseAgeDays('2w ago'), 14);
-  assert.equal(L.parseAgeDays('7.1K • Streamed 5mo ago'), 150);
-  assert.equal(L.parseAgeDays('1y ago'), 365);
-  assert.equal(L.parseAgeDays('1 month ago'), 30);
-  assert.ok(Math.abs(L.parseAgeDays('30 minutes ago') - 30 / 1440) < 1e-9);
-  assert.ok(Math.abs(L.parseAgeDays('45m ago') - 45 / 1440) < 1e-9);
-  assert.equal(L.parseAgeDays('2 years ago'), 730);
-  assert.equal(L.parseAgeDays('1.2M views'), null);
-  assert.equal(L.parseAgeDays('hace 2 días'), null);
-  assert.equal(L.parseAgeDays(''), null);
-  assert.equal(L.parseAgeDays(undefined), null);
+test('parseAgeRange reads YouTube age labels', () => {
+  const near = (text, min, max) => {
+    const r = L.parseAgeRange(text);
+    assert.ok(Math.abs(r.min - min) < 1e-9 && Math.abs(r.max - max) < 1e-9, text + ' -> ' + JSON.stringify(r));
+  };
+  near('3d ago', 2, 5);
+  near('54K • 2w ago', 13, 22);
+  near('7.1K • Streamed 5mo ago', 139, 187);
+  near('1 month ago', 27, 63);
+  near('1y ago', 364, 733);
+  near('11h ago', 0, 1.5);
+  near('30 minutes ago', 0, 31 / 1440 + 1);
+  near('45m ago', 0, 46 / 1440 + 1);
+  for (const t of ['1.2M views', 'hace 2 días', '', undefined]) assert.equal(L.parseAgeRange(t), null);
 });
 
-test('selectPublishedOlderThan keeps newer and undated videos', () => {
-  const items = ['4w ago', '1mo ago', '2mo ago', ''].map((t, i) => ({ videoId: String(i), ageDays: L.parseAgeDays(t) }));
-  assert.deepEqual(L.selectPublishedOlderThan(items, 30).map((i) => i.videoId), ['1', '2']);
-  assert.deepEqual(L.selectPublishedOlderThan(items, 45).map((i) => i.videoId), ['2']);
+test('ageVerdict only trusts a label that settles the question', () => {
+  const v = (t, days) => L.ageVerdict(L.parseAgeRange(t), days);
+  assert.equal(v('2mo ago', 45), 'old');
+  assert.equal(v('2w ago', 45), 'new');
+  assert.equal(v('1mo ago', 45), 'check');
+  assert.equal(v('4w ago', 30), 'check');
+  assert.equal(v('', 30), 'check');
+});
+
+test('isOlderThan is strictly more than N days', () => {
+  const now = 100 * 86400000;
+  assert.equal(L.isOlderThan(now - 30 * 86400000, now, 30), false);
+  assert.equal(L.isOlderThan(now - 30 * 86400000 - 1, now, 30), true);
+});
+
+test('lookupAll returns every result, a few at a time', async () => {
+  let active = 0, peak = 0;
+  const out = await L.lookupAll(['a', 'b', 'c', 'd', 'e', 'f', 'a'], async (id) => {
+    peak = Math.max(peak, ++active);
+    await new Promise((r) => setTimeout(r, 2));
+    active--;
+    if (id === 'c') throw new Error('nope');
+    return id.toUpperCase();
+  }, { concurrency: 3 });
+  assert.equal(peak, 3);
+  assert.deepEqual([...out], [['a', 'A'], ['b', 'B'], ['c', null], ['d', 'D'], ['e', 'E'], ['f', 'F']]);
+});
+
+test('lookupAll gives up after repeated failures', async () => {
+  let calls = 0;
+  const ids = Array.from({ length: 100 }, (_, i) => String(i));
+  const out = await L.lookupAll(ids, async () => { calls++; return null; }, { concurrency: 1, maxFailures: 10 });
+  assert.equal(calls, 10);
+  assert.equal(out.size, 100);
 });
 
 test('selectWatched is inclusive at the threshold and ignores unknown progress', () => {

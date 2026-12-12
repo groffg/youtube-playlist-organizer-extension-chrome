@@ -10,9 +10,9 @@ Adds an **Organize** button to YouTube playlist pages and Watch Later (`youtube.
 - Every removal shows the list of videos and asks you to confirm first
 
 ## Known limits (please read)
-- **Publication age is approximate.** YouTube shows only rounded labels such as "3w ago" or "2mo ago", and the extension counts the age the label guarantees. With 45 days, a video labelled "1mo ago" (30 to 59 days) is kept. This option needs YouTube in English; videos with no readable date are kept.
+- **Removing old videos goes by publication date.** YouTube's playlist shows only rounded labels ("3w ago"), so where a label cannot settle it the extension looks up the exact date, one request per video. That can take a while on big lists or non-English pages. A video whose date cannot be checked is kept.
 - **Watched % comes from YouTube's red progress bar.** Only videos you watched while signed in have one.
-- **It uses YouTube's internal, undocumented playlist-edit endpoint**, the same one YouTube's own page uses. YouTube can change it without notice, and the extension would then show an error until updated.
+- **It uses YouTube's internal, undocumented endpoints** (playlist edit, and the player service for publication dates), the same ones YouTube's own pages use. YouTube can change it without notice, and the extension would then show an error until updated.
 - **Sorting rewrites the playlist's manual order.** Set the playlist's sort to *Manual* to see the result. 
 - **Large playlists take a while**, since all videos must be loaded first. Keep the tab visible while they load. If YouTube stops delivering videos for 30 seconds, the extension reports an error and changes nothing.
 - You can only change playlists you own, and Watch Later.
