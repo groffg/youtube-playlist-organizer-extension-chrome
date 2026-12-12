@@ -13,6 +13,8 @@
   let host = null;     // shadow host element
   let ui = null;       // refs into the shadow DOM
   let busy = false;
+  let mountedAt = 0;
+  let placeTimer = null;
 
   /* ---------- reading the page ---------- */
 
@@ -197,16 +199,26 @@
   /* ---------- UI (shadow DOM so YouTube's CSS cannot touch it) ---------- */
 
   const CSS = `
-    :host { all: initial; }
+    :host { all: initial; display: block; }
     * { box-sizing: border-box; font-family: Roboto, Arial, sans-serif; }
-    .wrap { position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; color: #0f0f0f; }
+    .wrap { position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; color: #0f0f0f;
+            display: flex; flex-direction: column-reverse; }
+    /* Docked under the Play all / Shuffle row on the playlist header */
+    .wrap.docked { position: static; margin-top: 12px; width: 100%; flex-direction: column; }
     .dark .panel, .dark .modal { background: #212121; color: #f1f1f1; border-color: #3f3f3f; }
-    .fab { border: 0; border-radius: 18px; padding: 9px 16px; font-size: 14px; font-weight: 500; cursor: pointer;
-           background: #0f0f0f; color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
-    .dark .fab { background: #f1f1f1; color: #0f0f0f; }
+    .fab { border: 0; border-radius: 24px; padding: 13px 22px; font-size: 16px; font-weight: 600; letter-spacing: .01em;
+           cursor: pointer; background: #e11d1d; color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.35);
+           display: flex; align-items: center; justify-content: center; gap: 10px; }
+    .fab:hover { background: #c81414; }
+    .fab:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+    .fab svg { width: 22px; height: 22px; fill: currentColor; flex: none; }
+    .fab .caret { margin-left: auto; width: 14px; height: 14px; transition: transform .15s; }
+    .fab[aria-expanded=true] .caret { transform: rotate(180deg); }
+    .docked .fab { width: 100%; min-height: 48px; box-shadow: none; }
     .panel { width: 290px; margin-bottom: 8px; padding: 14px; border-radius: 12px; border: 1px solid #ddd;
              background: #fff; box-shadow: 0 4px 18px rgba(0,0,0,.3); font-size: 13px; }
     .panel[hidden] { display: none; }
+    .docked .panel { width: 100%; margin: 8px 0 0; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
     h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; opacity: .7; }
     .sec + .sec { margin-top: 14px; }
     .row { display: flex; gap: 6px; margin-bottom: 6px; align-items: center; }
@@ -243,8 +255,21 @@
 
     const wrap = el('div', { className: 'wrap' });
     const panel = el('div', { className: 'panel', hidden: true });
-    const fab = el('button', { className: 'fab', textContent: 'Organize' });
-    fab.addEventListener('click', () => { panel.hidden = !panel.hidden; });
+    const fab = el('button', { className: 'fab', type: 'button' });
+    fab.setAttribute('aria-expanded', 'false');
+    const icon = (d, cls) => {
+      const NS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('aria-hidden', 'true');
+      if (cls) svg.setAttribute('class', cls);
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('d', d);
+      svg.append(path);
+      return svg;
+    };
+    fab.append(icon('M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z'), el('span', { textContent: 'Organize playlist' }), icon('M7 10l5 5 5-5z', 'caret'));
+    fab.addEventListener('click', () => { panel.hidden = !panel.hidden; fab.setAttribute('aria-expanded', String(!panel.hidden)); });
 
     const btn = (label, fn, cls) => {
       const b = el('button', { className: 'act ' + (cls || ''), textContent: label });
@@ -270,8 +295,10 @@
 
     wrap.append(panel, fab);
     root.append(wrap);
-    document.documentElement.append(host);
+    mountedAt = Date.now();
     ui = { root, wrap, panel, status, days, pct, buttons: () => root.querySelectorAll('button.act') };
+    place();
+    placeTimer = setInterval(place, 1000);
     syncTheme();
     new MutationObserver(syncTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['dark'] });
 
@@ -279,7 +306,23 @@
     setTimeout(() => { if (listId()) updateSeen(listId(), readAll(), false); }, 2500);
   }
 
-  function unmount() { if (host) { host.remove(); host = null; ui = null; } }
+  function unmount() { clearInterval(placeTimer); if (host) { host.remove(); host = null; ui = null; } }
+
+  // Dock under the Play all / Shuffle row. YouTube re-renders its header, so this re-runs every
+  // second. If the header never appears (YouTube changed its page), float at the bottom right.
+  const anchorEl = () => Array.from(document.querySelectorAll('ytd-playlist-header-renderer .play-menu'))
+    .find((e) => e.offsetParent !== null);
+  function place() {
+    if (!host || !ui) return;
+    const a = anchorEl();
+    if (a) {
+      if (a.nextElementSibling !== host) a.after(host);
+      ui.wrap.classList.add('docked');
+    } else if (Date.now() - mountedAt > 6000) {
+      if (host.parentNode !== document.documentElement) document.documentElement.append(host);
+      ui.wrap.classList.remove('docked');
+    }
+  }
   function syncTheme() { if (ui) ui.wrap.classList.toggle('dark', document.documentElement.hasAttribute('dark')); }
   function setStatus(msg, isErr) { if (ui) { ui.status.textContent = msg; ui.status.classList.toggle('err', !!isErr); } }
   function setButtons(on) { if (ui) ui.buttons().forEach((b) => { b.disabled = !on; }); }
