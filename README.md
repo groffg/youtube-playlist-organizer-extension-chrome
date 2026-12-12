@@ -6,11 +6,11 @@ Adds an **Organize** button to YouTube playlist pages and Watch Later (`youtube.
 - **Sort by duration**: shortest first or longest first
 - **Sort by channel**: A to Z or Z to A
 - **Remove watched videos**: everything watched at least N% (default 80%)
-- **Remove old videos**: everything added more than N days ago (default 30)
+- **Remove old videos**: everything published more than N days ago (default 30)
 - Every removal shows the list of videos and asks you to confirm first
 
 ## Known limits (please read)
-- **"Added more than a month ago" only works from when you install.** YouTube shows no "date added" for playlist items, and its official API does not cover Watch Later. The extension records when it first sees each video, so nothing counts as a month old until a month after install. Videos added before install are treated as added on the day it first saw them.
+- **Publication age is approximate.** YouTube shows only rounded labels such as "3w ago" or "2mo ago", and the extension counts the age the label guarantees. With 45 days, a video labelled "1mo ago" (30 to 59 days) is kept. This option needs YouTube in English; videos with no readable date are kept.
 - **Watched % comes from YouTube's red progress bar.** Only videos you watched while signed in have one.
 - **It uses YouTube's internal, undocumented playlist-edit endpoint**, the same one YouTube's own page uses. YouTube can change it without notice, and the extension would then show an error until updated.
 - **Sorting rewrites the playlist's manual order.** Set the playlist's sort to *Manual* to see the result. 
@@ -35,7 +35,7 @@ CI runs both on every PR. When a PR merges to `main`, `tag-version.yml` tags `v<
 
 ## Files
 - `manifest.json`: Manifest V3, runs in the page's world on youtube.com, no permissions
-- `logic.js`: pure sorting/selection helpers
+- `logic.js`: loading, sorting and selection helpers
 - `content.js`: reads the playlist, shows the panel, calls YouTube
 
 ## License

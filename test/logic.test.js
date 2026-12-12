@@ -27,11 +27,26 @@ test('sort by channel is case-insensitive, stable, empty last', () => {
 
 test('unknown sort key throws', () => assert.throws(() => L.sortItems([], 'nope', 'asc')));
 
-test('selectOlderThan uses strictly more than N days and ignores untracked', () => {
-  const now = 100 * L.DAY_MS;
-  const items = [v('old'), v('edge'), v('new'), v('untracked')];
-  const seen = { old: now - 31 * L.DAY_MS, edge: now - 30 * L.DAY_MS, new: now - 1 * L.DAY_MS };
-  assert.deepEqual(L.selectOlderThan(items, seen, now, 30).map((i) => i.videoId), ['old']);
+test('parseAgeDays reads YouTube age labels', () => {
+  assert.equal(L.parseAgeDays('54K • 11h ago'), 11 / 24);
+  assert.equal(L.parseAgeDays('3d ago'), 3);
+  assert.equal(L.parseAgeDays('2w ago'), 14);
+  assert.equal(L.parseAgeDays('7.1K • Streamed 5mo ago'), 150);
+  assert.equal(L.parseAgeDays('1y ago'), 365);
+  assert.equal(L.parseAgeDays('1 month ago'), 30);
+  assert.ok(Math.abs(L.parseAgeDays('30 minutes ago') - 30 / 1440) < 1e-9);
+  assert.ok(Math.abs(L.parseAgeDays('45m ago') - 45 / 1440) < 1e-9);
+  assert.equal(L.parseAgeDays('2 years ago'), 730);
+  assert.equal(L.parseAgeDays('1.2M views'), null);
+  assert.equal(L.parseAgeDays('hace 2 días'), null);
+  assert.equal(L.parseAgeDays(''), null);
+  assert.equal(L.parseAgeDays(undefined), null);
+});
+
+test('selectPublishedOlderThan keeps newer and undated videos', () => {
+  const items = ['4w ago', '1mo ago', '2mo ago', ''].map((t, i) => ({ videoId: String(i), ageDays: L.parseAgeDays(t) }));
+  assert.deepEqual(L.selectPublishedOlderThan(items, 30).map((i) => i.videoId), ['1', '2']);
+  assert.deepEqual(L.selectPublishedOlderThan(items, 45).map((i) => i.videoId), ['2']);
 });
 
 test('selectWatched is inclusive at the threshold and ignores unknown progress', () => {

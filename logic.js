@@ -2,8 +2,6 @@
 (function (root) {
   'use strict';
 
-  const DAY_MS = 24 * 60 * 60 * 1000;
-
   // "1:02:03" -> 3723, "4:05" -> 245. Returns null when it cannot be parsed.
   function parseDuration(text) {
     if (typeof text !== 'string') return null;
@@ -49,14 +47,22 @@
       .map((p) => p.item);
   }
 
-  // Items first recorded by the extension more than `days` days ago.
-  // Items with no record are never selected: we do not know when they were added.
-  function selectOlderThan(items, firstSeen, now, days) {
-    const limit = days * DAY_MS;
-    return items.filter((it) => {
-      const t = firstSeen[it.videoId];
-      return typeof t === 'number' && now - t > limit;
-    });
+  // YouTube only shows a rounded age such as "3h ago", "2w ago", "Streamed 5mo ago" or
+  // "1 year ago". Returns the number of days that label guarantees (2w -> 14), or null if
+  // there is no such label (non-English page, upcoming or live video).
+  const UNIT_DAYS = { s: 1 / 86400, mi: 1 / 1440, h: 1 / 24, d: 1, w: 7, mo: 30, y: 365 };
+  function parseAgeDays(text) {
+    const m = /(\d+)\s*(seconds?|secs?|s|minutes?|mins?|months?|mo|m|hours?|hrs?|h|days?|d|weeks?|wks?|w|years?|yrs?|y)\s+ago\b/i
+      .exec(typeof text === 'string' ? text : '');
+    if (!m) return null;
+    const u = m[2].toLowerCase();
+    const key = u.startsWith('mo') ? 'mo' : u.startsWith('m') ? 'mi' : u[0];
+    return Number(m[1]) * UNIT_DAYS[key];
+  }
+
+  // Items published at least `days` days ago. Items with no known age are never selected.
+  function selectPublishedOlderThan(items, days) {
+    return items.filter((it) => typeof it.ageDays === 'number' && it.ageDays >= days);
   }
 
   // Items whose watched percentage is at least `percent`.
@@ -113,7 +119,7 @@
   }
 
   const api = {
-    DAY_MS, waitForAll, parseDuration, sortItems, selectOlderThan, selectWatched,
+    waitForAll, parseDuration, parseAgeDays, sortItems, selectPublishedOlderThan, selectWatched,
     buildMoveActions, buildRemoveActions, chunk,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
