@@ -52,3 +52,49 @@ test('buildRemoveActions and chunk', () => {
   assert.deepEqual(L.chunk([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
   assert.deepEqual(L.chunk([], 2), []);
 });
+
+// A fake playlist page: `arrivals` maps a sleep number to the video count from then on.
+function fakePage({ total, arrivals, hiddenUntil = 0 }) {
+  let ticks = 0, count = 100;
+  const seen = [];
+  return {
+    ticks: () => ticks,
+    seen,
+    count: () => count,
+    hasMore: () => count < total,
+    isHidden: () => ticks < hiddenUntil,
+    scroll: () => {},
+    sleep: async () => { ticks++; if (arrivals[ticks] != null) count = arrivals[ticks]; },
+    onProgress: (n, hidden) => seen.push([n, hidden]),
+  };
+}
+const opts = { stepMs: 500, settleRounds: 3, stallMs: 30000 };
+
+test('waitForAll waits through slow pages instead of returning a partial list', async () => {
+  // Each page takes 20 s (40 steps), far longer than the old 2 s cut-off.
+  const page = fakePage({ total: 297, arrivals: { 40: 200, 80: 297 } });
+  assert.equal(await L.waitForAll(page, opts), 297);
+});
+
+test('waitForAll handles thousands of videos', async () => {
+  const arrivals = {};
+  for (let i = 1; i < 50; i++) arrivals[i * 2] = (i + 1) * 100;
+  assert.equal(await L.waitForAll(fakePage({ total: 5000, arrivals }), opts), 5000);
+});
+
+test('waitForAll throws, rather than returning, when loading stalls', async () => {
+  const page = fakePage({ total: 500, arrivals: { 2: 200 } });
+  await assert.rejects(L.waitForAll(page, opts), /Stopped after 200 videos.*Nothing was changed/);
+});
+
+test('waitForAll does not count time in a hidden tab as stalling', async () => {
+  const page = fakePage({ total: 200, arrivals: { 210: 200 }, hiddenUntil: 200 });
+  assert.equal(await L.waitForAll(page, opts), 200);
+  assert.ok(page.seen.some(([, hidden]) => hidden));
+});
+
+test('waitForAll settles quickly when everything is already loaded', async () => {
+  const page = fakePage({ total: 100, arrivals: {} });
+  assert.equal(await L.waitForAll(page, opts), 100);
+  assert.equal(page.ticks(), 3);
+});

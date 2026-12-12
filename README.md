@@ -13,7 +13,8 @@ Adds an **Organize** button to YouTube playlist pages and Watch Later (`youtube.
 - **"Added more than a month ago" only works from when you install.** YouTube shows no "date added" for playlist items, and its official API does not cover Watch Later. The extension records when it first sees each video, so nothing counts as a month old until a month after install. Videos added before install are treated as added on the day it first saw them.
 - **Watched % comes from YouTube's red progress bar.** Only videos you watched while signed in have one.
 - **It uses YouTube's internal, undocumented playlist-edit endpoint**, the same one YouTube's own page uses. YouTube can change it without notice, and the extension would then show an error until updated.
-- **Sorting rewrites the playlist's manual order.** Set the playlist's sort to *Manual* to see the result. Large playlists take a while, since all videos must be loaded first.
+- **Sorting rewrites the playlist's manual order.** Set the playlist's sort to *Manual* to see the result. 
+- **Large playlists take a while**, since all videos must be loaded first. Keep the tab visible while they load. If YouTube stops delivering videos for 30 seconds, the extension reports an error and changes nothing.
 - You can only change playlists you own, and Watch Later.
 - Not tested against every account type (for example brand accounts).
 

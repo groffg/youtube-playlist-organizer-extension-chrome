@@ -84,8 +84,36 @@
     return out;
   }
 
+  // Keeps scrolling until YouTube says there is nothing more to load (its "more to load"
+  // marker is gone), never just because loading is slow. Throws instead of returning a
+  // partial list. Time spent with the tab hidden does not count as stalling, because
+  // YouTube does not load more videos in a hidden tab.
+  async function waitForAll(page, options) {
+    const { stepMs = 500, settleRounds = 3, stallMs = 30000 } = options || {};
+    let last = -1, quiet = 0, stalled = 0;
+    for (;;) {
+      const count = page.count();
+      const more = page.hasMore();
+      const hidden = page.isHidden();
+      if (count !== last) { quiet = 0; stalled = 0; last = count; }
+      else if (!more) quiet++;
+      else {
+        quiet = 0;
+        if (!hidden) stalled += stepMs;
+      }
+      if (!more && quiet >= settleRounds) return count;
+      if (stalled >= stallMs) {
+        throw new Error('Stopped after ' + count + ' videos: YouTube did not load the rest. ' +
+          'Nothing was changed. Check your connection, reload the page and try again.');
+      }
+      page.onProgress(count, hidden);
+      page.scroll();
+      await page.sleep(stepMs);
+    }
+  }
+
   const api = {
-    DAY_MS, parseDuration, sortItems, selectOlderThan, selectWatched,
+    DAY_MS, waitForAll, parseDuration, sortItems, selectOlderThan, selectWatched,
     buildMoveActions, buildRemoveActions, chunk,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

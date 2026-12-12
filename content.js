@@ -62,19 +62,31 @@
 
   const readAll = () => rows().map(readRow).filter((it) => it.videoId);
 
-  // Playlists load ~100 videos at a time as you scroll; scroll until nothing more appears.
+  // True while YouTube still has another page of videos to fetch for the visible list.
+  const hasMore = () => Array.from(document.querySelectorAll('ytd-playlist-video-list-renderer'))
+    .some((list) => list.offsetParent !== null && list.querySelector('ytd-continuation-item-renderer'));
+
+  // Playlists load ~100 videos at a time as you scroll. Returns the complete list or throws.
   async function loadEverything(onProgress) {
     const startY = window.scrollY;
-    let last = -1, still = 0;
-    while (still < 3) {
-      const n = rows().length;
-      onProgress('Loading videos… ' + n);
-      still = n === last ? still + 1 : 0;
-      last = n;
-      window.scrollTo(0, document.documentElement.scrollHeight);
-      await sleep(700);
+    const id = listId();
+    try {
+      await L.waitForAll({
+        count: () => {
+          if (listId() !== id) throw new Error('You left the playlist. Nothing was changed.');
+          return rows().length;
+        },
+        hasMore,
+        isHidden: () => document.hidden,
+        scroll: () => window.scrollTo(0, document.documentElement.scrollHeight),
+        sleep,
+        onProgress: (n, hidden) => onProgress(hidden
+          ? 'Paused at ' + n + ' videos: keep this tab visible.'
+          : 'Loading videos… ' + n),
+      });
+    } finally {
+      if (listId() === id) window.scrollTo(0, startY);
     }
-    window.scrollTo(0, startY);
     return readAll();
   }
 

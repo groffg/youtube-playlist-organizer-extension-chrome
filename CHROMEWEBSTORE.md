@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — Playlist Organizer for YouTube
 
-> Last Updated: 2026-12-11
+> Last Updated: 2026-12-12
 
 ## Store Listing
 
@@ -59,10 +59,11 @@ No API permissions (storage, tabs, etc.) are requested. Saved data lives in yout
 ## Privacy Practices Tab
 - Remote code: No. All code is in the package.
 - Data collected: none transmitted to the developer. Data is read from the page (video titles, channels, durations, watch progress) and used only locally.
-- Privacy policy URL: https://github.com/groffg/youtube-playlist-organizer-extension-chrome/blob/main/PRIVACY.md (publish the repo first)
+- Privacy policy URL: https://github.com/groffg/youtube-playlist-organizer-extension-chrome/blob/main/PRIVACY.md
 
 ## Version History
 
 | Version | Date | Notes |
 |---------|------|-------|
-| 1.0.0 | 2026-12-11 | Initial version: sort by duration/channel, remove watched, remove old. Not yet tested against a live YouTube account. |
+| 1.0.0 | 2026-12-11 | Initial version: sort by duration/channel, remove watched, remove old. |
+| 1.0.1 | 2026-12-12 | Large playlists: loads every video before sorting or removing, and stops with an error instead of acting on a partial list. |
