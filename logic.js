@@ -1,0 +1,93 @@
+/* Pure helpers: no DOM, no network. Unit-tested in test/logic.test.js. */
+(function (root) {
+  'use strict';
+
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  // "1:02:03" -> 3723, "4:05" -> 245. Returns null when it cannot be parsed.
+  function parseDuration(text) {
+    if (typeof text !== 'string') return null;
+    const parts = text.trim().split(':');
+    if (parts.length < 2 || parts.length > 3) return null;
+    let total = 0;
+    for (const p of parts) {
+      if (!/^\d+$/.test(p)) return null;
+      total = total * 60 + Number(p);
+    }
+    return total;
+  }
+
+  function byDuration(dir) {
+    return (a, b) => {
+      // Videos with no known duration (live, unavailable) always go last.
+      if (a.duration == null && b.duration == null) return 0;
+      if (a.duration == null) return 1;
+      if (b.duration == null) return -1;
+      return dir === 'desc' ? b.duration - a.duration : a.duration - b.duration;
+    };
+  }
+
+  function byChannel(dir) {
+    return (a, b) => {
+      const x = (a.channel || '').trim();
+      const y = (b.channel || '').trim();
+      if (!x && !y) return 0;
+      if (!x) return 1;
+      if (!y) return -1;
+      const c = x.localeCompare(y, undefined, { sensitivity: 'base', numeric: true });
+      return dir === 'desc' ? -c : c;
+    };
+  }
+
+  // Stable sort; returns a new array. key: 'duration' | 'channel'; dir: 'asc' | 'desc'.
+  function sortItems(items, key, dir) {
+    const cmp = key === 'duration' ? byDuration(dir) : key === 'channel' ? byChannel(dir) : null;
+    if (!cmp) throw new Error('Unknown sort key: ' + key);
+    return items
+      .map((item, i) => ({ item, i }))
+      .sort((p, q) => cmp(p.item, q.item) || p.i - q.i)
+      .map((p) => p.item);
+  }
+
+  // Items first recorded by the extension more than `days` days ago.
+  // Items with no record are never selected: we do not know when they were added.
+  function selectOlderThan(items, firstSeen, now, days) {
+    const limit = days * DAY_MS;
+    return items.filter((it) => {
+      const t = firstSeen[it.videoId];
+      return typeof t === 'number' && now - t > limit;
+    });
+  }
+
+  // Items whose watched percentage is at least `percent`.
+  function selectWatched(items, percent) {
+    return items.filter((it) => typeof it.watchedPercent === 'number' && it.watchedPercent >= percent);
+  }
+
+  // Order-independent move list: each video goes right after the previous one in the
+  // target order, so it works whatever order the server currently holds.
+  function buildMoveActions(orderedSetVideoIds) {
+    return orderedSetVideoIds.map((id, i) => {
+      const action = { action: 'ACTION_MOVE_VIDEO_AFTER', setVideoId: id };
+      if (i > 0) action.movedSetVideoIdPredecessor = orderedSetVideoIds[i - 1];
+      return action;
+    });
+  }
+
+  function buildRemoveActions(setVideoIds) {
+    return setVideoIds.map((id) => ({ action: 'ACTION_REMOVE_VIDEO', setVideoId: id }));
+  }
+
+  function chunk(list, size) {
+    const out = [];
+    for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+    return out;
+  }
+
+  const api = {
+    DAY_MS, parseDuration, sortItems, selectOlderThan, selectWatched,
+    buildMoveActions, buildRemoveActions, chunk,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.PlaylistOrganizerLogic = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

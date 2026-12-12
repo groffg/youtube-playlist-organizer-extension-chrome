@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Playlist Organizer for YouTube",
+  "version": "1.0.0",
+  "description": "Sort YouTube playlists and Watch Later by duration or channel, and clear out old or already-watched videos.",
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["logic.js", "content.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    }
+  ],
+  "minimum_chrome_version": "111"
+}
