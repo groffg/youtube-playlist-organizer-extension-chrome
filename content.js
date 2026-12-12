@@ -308,10 +308,17 @@
 
   function unmount() { clearInterval(placeTimer); if (host) { host.remove(); host = null; ui = null; } }
 
-  // Dock under the Play all / Shuffle row. YouTube re-renders its header, so this re-runs every
-  // second. If the header never appears (YouTube changed its page), float at the bottom right.
-  const anchorEl = () => Array.from(document.querySelectorAll('ytd-playlist-header-renderer .play-menu'))
-    .find((e) => e.offsetParent !== null);
+  // Dock under the Play all / Shuffle row. YouTube has two header layouts: Watch Later and some
+  // playlists use ytd-playlist-header-renderer (.play-menu); others use yt-page-header-view-model
+  // with a flexible-actions row whose first button links to /watch. The header is re-rendered by
+  // YouTube, so this re-runs every second. If neither is found after 6 s, float at the bottom right.
+  const isVisible = (e) => e.offsetParent !== null;
+  function anchorEl() {
+    const legacy = Array.from(document.querySelectorAll('ytd-playlist-header-renderer .play-menu')).find(isVisible);
+    if (legacy) return legacy;
+    return Array.from(document.querySelectorAll('yt-page-header-view-model yt-flexible-actions-view-model'))
+      .find((e) => isVisible(e) && e.querySelector('a[href*="/watch"]'));
+  }
   function place() {
     if (!host || !ui) return;
     const a = anchorEl();
