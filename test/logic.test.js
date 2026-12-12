@@ -27,11 +27,56 @@ test('sort by channel is case-insensitive, stable, empty last', () => {
 
 test('unknown sort key throws', () => assert.throws(() => L.sortItems([], 'nope', 'asc')));
 
-test('selectOlderThan uses strictly more than N days and ignores untracked', () => {
-  const now = 100 * L.DAY_MS;
-  const items = [v('old'), v('edge'), v('new'), v('untracked')];
-  const seen = { old: now - 31 * L.DAY_MS, edge: now - 30 * L.DAY_MS, new: now - 1 * L.DAY_MS };
-  assert.deepEqual(L.selectOlderThan(items, seen, now, 30).map((i) => i.videoId), ['old']);
+test('parseAgeRange reads YouTube age labels', () => {
+  const near = (text, min, max) => {
+    const r = L.parseAgeRange(text);
+    assert.ok(Math.abs(r.min - min) < 1e-9 && Math.abs(r.max - max) < 1e-9, text + ' -> ' + JSON.stringify(r));
+  };
+  near('3d ago', 2, 5);
+  near('54K • 2w ago', 13, 22);
+  near('7.1K • Streamed 5mo ago', 139, 187);
+  near('1 month ago', 27, 63);
+  near('1y ago', 364, 733);
+  near('11h ago', 0, 1.5);
+  near('30 minutes ago', 0, 31 / 1440 + 1);
+  near('45m ago', 0, 46 / 1440 + 1);
+  for (const t of ['1.2M views', 'hace 2 días', '', undefined]) assert.equal(L.parseAgeRange(t), null);
+});
+
+test('ageVerdict only trusts a label that settles the question', () => {
+  const v = (t, days) => L.ageVerdict(L.parseAgeRange(t), days);
+  assert.equal(v('2mo ago', 45), 'old');
+  assert.equal(v('2w ago', 45), 'new');
+  assert.equal(v('1mo ago', 45), 'check');
+  assert.equal(v('4w ago', 30), 'check');
+  assert.equal(v('', 30), 'check');
+});
+
+test('isOlderThan is strictly more than N days', () => {
+  const now = 100 * 86400000;
+  assert.equal(L.isOlderThan(now - 30 * 86400000, now, 30), false);
+  assert.equal(L.isOlderThan(now - 30 * 86400000 - 1, now, 30), true);
+});
+
+test('lookupAll returns every result, a few at a time', async () => {
+  let active = 0, peak = 0;
+  const out = await L.lookupAll(['a', 'b', 'c', 'd', 'e', 'f', 'a'], async (id) => {
+    peak = Math.max(peak, ++active);
+    await new Promise((r) => setTimeout(r, 2));
+    active--;
+    if (id === 'c') throw new Error('nope');
+    return id.toUpperCase();
+  }, { concurrency: 3 });
+  assert.equal(peak, 3);
+  assert.deepEqual([...out], [['a', 'A'], ['b', 'B'], ['c', null], ['d', 'D'], ['e', 'E'], ['f', 'F']]);
+});
+
+test('lookupAll gives up after repeated failures', async () => {
+  let calls = 0;
+  const ids = Array.from({ length: 100 }, (_, i) => String(i));
+  const out = await L.lookupAll(ids, async () => { calls++; return null; }, { concurrency: 1, maxFailures: 10 });
+  assert.equal(calls, 10);
+  assert.equal(out.size, 100);
 });
 
 test('selectWatched is inclusive at the threshold and ignores unknown progress', () => {
@@ -51,4 +96,50 @@ test('buildRemoveActions and chunk', () => {
   assert.deepEqual(L.buildRemoveActions(['x']), [{ action: 'ACTION_REMOVE_VIDEO', setVideoId: 'x' }]);
   assert.deepEqual(L.chunk([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
   assert.deepEqual(L.chunk([], 2), []);
+});
+
+// A fake playlist page: `arrivals` maps a sleep number to the video count from then on.
+function fakePage({ total, arrivals, hiddenUntil = 0 }) {
+  let ticks = 0, count = 100;
+  const seen = [];
+  return {
+    ticks: () => ticks,
+    seen,
+    count: () => count,
+    hasMore: () => count < total,
+    isHidden: () => ticks < hiddenUntil,
+    scroll: () => {},
+    sleep: async () => { ticks++; if (arrivals[ticks] != null) count = arrivals[ticks]; },
+    onProgress: (n, hidden) => seen.push([n, hidden]),
+  };
+}
+const opts = { stepMs: 500, settleRounds: 3, stallMs: 30000 };
+
+test('waitForAll waits through slow pages instead of returning a partial list', async () => {
+  // Each page takes 20 s (40 steps), far longer than the old 2 s cut-off.
+  const page = fakePage({ total: 297, arrivals: { 40: 200, 80: 297 } });
+  assert.equal(await L.waitForAll(page, opts), 297);
+});
+
+test('waitForAll handles thousands of videos', async () => {
+  const arrivals = {};
+  for (let i = 1; i < 50; i++) arrivals[i * 2] = (i + 1) * 100;
+  assert.equal(await L.waitForAll(fakePage({ total: 5000, arrivals }), opts), 5000);
+});
+
+test('waitForAll throws, rather than returning, when loading stalls', async () => {
+  const page = fakePage({ total: 500, arrivals: { 2: 200 } });
+  await assert.rejects(L.waitForAll(page, opts), /Stopped after 200 videos.*Nothing was changed/);
+});
+
+test('waitForAll does not count time in a hidden tab as stalling', async () => {
+  const page = fakePage({ total: 200, arrivals: { 210: 200 }, hiddenUntil: 200 });
+  assert.equal(await L.waitForAll(page, opts), 200);
+  assert.ok(page.seen.some(([, hidden]) => hidden));
+});
+
+test('waitForAll settles quickly when everything is already loaded', async () => {
+  const page = fakePage({ total: 100, arrivals: {} });
+  assert.equal(await L.waitForAll(page, opts), 100);
+  assert.equal(page.ticks(), 3);
 });
