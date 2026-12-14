@@ -2,8 +2,6 @@
 (function (root) {
   'use strict';
 
-  const DAY_MS = 24 * 60 * 60 * 1000;
-
   // "1:02:03" -> 3723, "4:05" -> 245. Returns null when it cannot be parsed.
   function parseDuration(text) {
     if (typeof text !== 'string') return null;
@@ -49,14 +47,52 @@
       .map((p) => p.item);
   }
 
-  // Items first recorded by the extension more than `days` days ago.
-  // Items with no record are never selected: we do not know when they were added.
-  function selectOlderThan(items, firstSeen, now, days) {
-    const limit = days * DAY_MS;
-    return items.filter((it) => {
-      const t = firstSeen[it.videoId];
-      return typeof t === 'number' && now - t > limit;
-    });
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  // The playlist only shows a rounded age such as "3h ago", "2w ago" or "Streamed 5mo ago".
+  // Returns the range of days the true age can fall in, deliberately a little wide, or null
+  // if there is no such label (non-English page, live video).
+  const UNIT_DAYS = { s: [1 / 86400, 1 / 86400], mi: [1 / 1440, 1 / 1440], h: [1 / 24, 1 / 24], d: [1, 1], w: [7, 7], mo: [28, 31], y: [365, 366] };
+  function parseAgeRange(text) {
+    const m = /(\d+)\s*(seconds?|secs?|s|minutes?|mins?|months?|mo|m|hours?|hrs?|h|days?|d|weeks?|wks?|w|years?|yrs?|y)\s+ago\b/i
+      .exec(typeof text === 'string' ? text : '');
+    if (!m) return null;
+    const u = m[2].toLowerCase();
+    const key = u.startsWith('mo') ? 'mo' : u.startsWith('m') ? 'mi' : u[0];
+    const n = Number(m[1]);
+    return { min: Math.max(0, n * UNIT_DAYS[key][0] - 1), max: (n + 1) * UNIT_DAYS[key][1] + 1 };
+  }
+
+  // 'old' / 'new' when the label alone settles "more than `days` days old", else 'check'.
+  function ageVerdict(range, days) {
+    if (!range) return 'check';
+    if (range.min > days) return 'old';
+    if (range.max <= days) return 'new';
+    return 'check';
+  }
+
+  const isOlderThan = (publishedMs, now, days) => now - publishedMs > days * DAY_MS;
+
+  // Looks up each id, a few at a time. Returns Map(id -> result or null). Gives up after
+  // `maxFailures` failures in a row so a throttled or changed service is not hammered.
+  async function lookupAll(ids, lookupOne, options) {
+    const { concurrency = 4, maxFailures = 10, onProgress } = options || {};
+    const results = new Map(ids.map((id) => [id, null]));
+    const queue = Array.from(results.keys());
+    let next = 0, done = 0, failures = 0;
+    async function worker() {
+      while (next < queue.length && failures < maxFailures) {
+        const id = queue[next++];
+        let value = null;
+        try { value = await lookupOne(id); } catch (e) { value = null; }
+        if (value == null) failures++;
+        else { failures = 0; results.set(id, value); }
+        done++;
+        if (onProgress) onProgress(done, queue.length);
+      }
+    }
+    await Promise.all(Array.from({ length: concurrency }, worker));
+    return results;
   }
 
   // Items whose watched percentage is at least `percent`.
@@ -84,8 +120,36 @@
     return out;
   }
 
+  // Keeps scrolling until YouTube says there is nothing more to load (its "more to load"
+  // marker is gone), never just because loading is slow. Throws instead of returning a
+  // partial list. Time spent with the tab hidden does not count as stalling, because
+  // YouTube does not load more videos in a hidden tab.
+  async function waitForAll(page, options) {
+    const { stepMs = 500, settleRounds = 3, stallMs = 30000 } = options || {};
+    let last = -1, quiet = 0, stalled = 0;
+    for (;;) {
+      const count = page.count();
+      const more = page.hasMore();
+      const hidden = page.isHidden();
+      if (count !== last) { quiet = 0; stalled = 0; last = count; }
+      else if (!more) quiet++;
+      else {
+        quiet = 0;
+        if (!hidden) stalled += stepMs;
+      }
+      if (!more && quiet >= settleRounds) return count;
+      if (stalled >= stallMs) {
+        throw new Error('Stopped after ' + count + ' videos: YouTube did not load the rest. ' +
+          'Nothing was changed. Check your connection, reload the page and try again.');
+      }
+      page.onProgress(count, hidden);
+      page.scroll();
+      await page.sleep(stepMs);
+    }
+  }
+
   const api = {
-    DAY_MS, parseDuration, sortItems, selectOlderThan, selectWatched,
+    waitForAll, parseDuration, parseAgeRange, ageVerdict, isOlderThan, lookupAll, sortItems, selectWatched,
     buildMoveActions, buildRemoveActions, chunk,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -7,8 +7,8 @@
 
   const L = window.PlaylistOrganizerLogic;
   const ORIGIN = 'https://www.youtube.com';
-  const STORE_PREFIX = 'playlist-organizer:v1:';
   const BATCH = 50;
+  const LISTED = 12; // videos named in the confirmation dialog
 
   let host = null;     // shadow host element
   let ui = null;       // refs into the shadow DOM
@@ -50,7 +50,15 @@
       channel = a ? a.textContent.trim() : '';
     }
 
+    // e.g. "54K • 11h ago"
+    const info = text(d.videoInfo) || (el.querySelector('#video-info') || {}).textContent || '';
+    const ageRange = L.parseAgeRange(info);
+    const published = ageRange ? info.split('•').pop().trim() : '';
+
     return {
+      ageRange,
+      published,
+      upcoming: !!d.upcomingEventData,
       videoId: d.videoId || '',
       setVideoId: d.setVideoId || '',
       title: text(d.title) || (el.querySelector('#video-title') || {}).textContent || '(untitled)',
@@ -62,43 +70,41 @@
 
   const readAll = () => rows().map(readRow).filter((it) => it.videoId);
 
-  // Playlists load ~100 videos at a time as you scroll; scroll until nothing more appears.
+  // True while YouTube still has another page of videos to fetch for the visible list.
+  const hasMore = () => Array.from(document.querySelectorAll('ytd-playlist-video-list-renderer'))
+    .some((list) => list.offsetParent !== null && list.querySelector('ytd-continuation-item-renderer'));
+
+  // Playlists load ~100 videos at a time as you scroll. Returns the complete list or throws.
   async function loadEverything(onProgress) {
     const startY = window.scrollY;
-    let last = -1, still = 0;
-    while (still < 3) {
-      const n = rows().length;
-      onProgress('Loading videos… ' + n);
-      still = n === last ? still + 1 : 0;
-      last = n;
-      window.scrollTo(0, document.documentElement.scrollHeight);
-      await sleep(700);
+    const id = listId();
+    try {
+      await L.waitForAll({
+        count: () => {
+          if (listId() !== id) throw new Error('You left the playlist. Nothing was changed.');
+          return rows().length;
+        },
+        hasMore,
+        isHidden: () => document.hidden,
+        scroll: () => window.scrollTo(0, document.documentElement.scrollHeight),
+        sleep,
+        onProgress: (n, hidden) => onProgress(hidden
+          ? 'Paused at ' + n + ' videos: keep this tab visible.'
+          : 'Loading videos… ' + n),
+      });
+    } finally {
+      if (listId() === id) window.scrollTo(0, startY);
     }
-    window.scrollTo(0, startY);
     return readAll();
   }
 
-  /* ---------- "added on" tracking (YouTube does not show it) ---------- */
-
-  function loadSeen(id) {
-    try { return JSON.parse(localStorage.getItem(STORE_PREFIX + id)) || {}; } catch (e) { return {}; }
-  }
-  function saveSeen(id, map) {
-    try { localStorage.setItem(STORE_PREFIX + id, JSON.stringify(map)); } catch (e) { /* storage full or blocked */ }
-  }
-  // Record first-seen time for new videos; forget videos no longer in the playlist.
-  // Only call with the COMPLETE list, or removed-looking videos would be forgotten.
-  function updateSeen(id, items, complete) {
-    const map = loadSeen(id);
-    const now = Date.now();
-    let changed = false;
-    for (const it of items) if (map[it.videoId] == null) { map[it.videoId] = now; changed = true; }
-    if (complete) {
-      const live = new Set(items.map((i) => i.videoId));
-      for (const k of Object.keys(map)) if (!live.has(k)) { delete map[k]; changed = true; }
-    }
-    if (changed) saveSeen(id, map);
-    return map;
+  // Versions before this one recorded when each video was first seen. Delete those records.
+  function removeOldRecords() {
+    try {
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith('playlist-organizer:v1:'))
+        .forEach((k) => localStorage.removeItem(k));
+    } catch (e) { /* storage blocked */ }
   }
 
   /* ---------- talking to YouTube ---------- */
@@ -149,6 +155,21 @@
     }
   }
 
+  // The exact publication time (ms) from the service YouTube's player uses, or null.
+  async function fetchPublished(videoId) {
+    const context = cfg('INNERTUBE_CONTEXT');
+    if (!context) return null;
+    const res = await fetch(ORIGIN + '/youtubei/v1/player?prettyPrint=false', {
+      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ context, videoId }), signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const info = data.microformat && data.microformat.playerMicroformatRenderer;
+    const ms = Date.parse((info && (info.publishDate || info.uploadDate)) || '');
+    return Number.isFinite(ms) ? ms : null;
+  }
+
   /* ---------- operations ---------- */
 
   async function run(fn) {
@@ -162,7 +183,6 @@
   async function doSort(key, dir) {
     const id = listId();
     const items = await loadEverything(setStatus);
-    updateSeen(id, items, true);
     const bad = items.filter((i) => !i.setVideoId);
     if (bad.length) throw new Error(bad.length + ' videos could not be read; YouTube may have changed its page.');
     if (items.length < 2) { setStatus('Nothing to sort.'); return; }
@@ -171,15 +191,42 @@
     setStatus('Done. Reloading…'); await sleep(600); location.reload();
   }
 
+  // Videos published more than `days` days ago. Exact dates are fetched only where the
+  // rounded label cannot settle it; a video whose date cannot be checked is kept.
+  async function findOld(id, items, days) {
+    const lookup = async (list) => {
+      const dates = await L.lookupAll(list.map((i) => i.videoId), (videoId) => {
+        if (listId() !== id) throw new Error('left the playlist');
+        return fetchPublished(videoId);
+      }, { onProgress: (n, of) => setStatus('Checking publication dates… ' + n + ' / ' + of) });
+      if (listId() !== id) throw new Error('You left the playlist. Nothing was changed.');
+      list.forEach((i) => { i.publishedMs = dates.get(i.videoId); });
+    };
+
+    const candidates = items.filter((i) => !i.upcoming);
+    const unsure = candidates.filter((i) => L.ageVerdict(i.ageRange, days) === 'check');
+    await lookup(unsure);
+    const now = Date.now();
+    const picked = candidates.filter((i) => {
+      const verdict = L.ageVerdict(i.ageRange, days);
+      return verdict === 'old' || (verdict === 'check' && i.publishedMs != null && L.isOlderThan(i.publishedMs, now, days));
+    });
+    const unchecked = unsure.filter((i) => i.publishedMs == null).length;
+    // Real dates for the videos the confirmation dialog lists by name.
+    await lookup(picked.slice(0, LISTED).filter((i) => i.publishedMs == null));
+    return { picked, unchecked };
+  }
+
   async function doRemove(kind) {
     const id = listId();
     const items = await loadEverything(setStatus);
-    const seen = updateSeen(id, items, true);
     let picked, what;
     if (kind === 'old') {
       const days = clampInt(ui.days.value, 1, 3650, 30);
-      picked = L.selectOlderThan(items, seen, Date.now(), days);
-      what = 'added more than ' + days + ' days ago (since the extension first saw them)';
+      const found = await findOld(id, items, days);
+      picked = found.picked;
+      what = 'published more than ' + days + ' days ago';
+      if (found.unchecked) what += ' (' + found.unchecked + ' could not be checked and will be kept)';
     } else {
       const pct = clampInt(ui.pct.value, 1, 100, 80);
       picked = L.selectWatched(items, pct);
@@ -190,7 +237,6 @@
     const ok = await confirmDialog(picked, what, items.length);
     if (!ok) { setStatus('Cancelled. Nothing was removed.'); return; }
     await applyActions(id, L.buildRemoveActions(picked.map((i) => i.setVideoId)), 'Removing');
-    const map = loadSeen(id); picked.forEach((i) => delete map[i.videoId]); saveSeen(id, map);
     setStatus('Removed ' + picked.length + '. Reloading…'); await sleep(600); location.reload();
   }
 
@@ -286,12 +332,12 @@
       el('div', { className: 'sec' }, el('h3', { textContent: 'Sort by channel' }),
         el('div', { className: 'row' }, btn('A → Z', () => doSort('channel', 'asc')), btn('Z → A', () => doSort('channel', 'desc')))),
       el('div', { className: 'sec' }, el('h3', { textContent: 'Clean up' }),
-        el('div', { className: 'row' }, btn('Remove added over', () => doRemove('old'), 'danger'), days, el('span', { textContent: 'days' })),
+        el('div', { className: 'row' }, btn('Remove published over', () => doRemove('old'), 'danger'), days, el('span', { textContent: 'days ago' })),
         el('div', { className: 'row' }, btn('Remove watched at least', () => doRemove('watched'), 'danger'), pct, el('span', { textContent: '%' }))),
     );
     const status = el('div', { className: 'status' });
     panel.append(status, el('div', { className: 'note', textContent:
-      'You will be shown the list and asked to confirm before anything is removed. Sorting rewrites the playlist order, and works best when the playlist sort is set to Manual. "Added" is based on when this extension first saw each video.' }));
+      'You will be shown the list and asked to confirm before anything is removed. Sorting rewrites the playlist order, and works best when the playlist sort is set to Manual. Removing old videos goes by publication date; checking exact dates can take a moment.' }));
 
     wrap.append(panel, fab);
     root.append(wrap);
@@ -301,9 +347,6 @@
     placeTimer = setInterval(place, 1000);
     syncTheme();
     new MutationObserver(syncTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['dark'] });
-
-    // Passively record first-seen times for what is already loaded.
-    setTimeout(() => { if (listId()) updateSeen(listId(), readAll(), false); }, 2500);
   }
 
   function unmount() { clearInterval(placeTimer); if (host) { host.remove(); host = null; ui = null; } }
@@ -337,8 +380,11 @@
   function confirmDialog(picked, what, total) {
     return new Promise((resolve) => {
       const list = el('ul');
-      picked.slice(0, 12).forEach((p) => list.append(el('li', { textContent: p.title + (p.channel ? ' — ' + p.channel : '') })));
-      if (picked.length > 12) list.append(el('li', { textContent: '…and ' + (picked.length - 12) + ' more' }));
+      const when = (p) => p.publishedMs != null
+        ? 'published ' + new Date(p.publishedMs).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+        : p.published;
+      picked.slice(0, LISTED).forEach((p) => list.append(el('li', { textContent: p.title + (p.channel ? ' — ' + p.channel : '') + (when(p) ? ' (' + when(p) + ')' : '') })));
+      if (picked.length > LISTED) list.append(el('li', { textContent: '…and ' + (picked.length - LISTED) + ' more' }));
       const done = (v) => { w.remove(); resolve(v); };
       const cancel = el('button', { className: 'act', textContent: 'Cancel' });
       const go = el('button', { className: 'act danger', textContent: 'Remove ' + picked.length + ' video' + (picked.length === 1 ? '' : 's') });
@@ -362,5 +408,6 @@
   function refresh() { onPlaylistPage() ? mount() : unmount(); }
   document.addEventListener('yt-navigate-finish', refresh);
   window.addEventListener('popstate', refresh);
+  removeOldRecords();
   refresh();
 })();
