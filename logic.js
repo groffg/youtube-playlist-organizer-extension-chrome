@@ -125,7 +125,7 @@
   // partial list. Time spent with the tab hidden does not count as stalling, because
   // YouTube does not load more videos in a hidden tab.
   async function waitForAll(page, options) {
-    const { stepMs = 500, settleRounds = 3, stallMs = 30000 } = options || {};
+    const { stepMs = 500, settleRounds = 3, stallMs = 30000, stallError } = options || {};
     let last = -1, quiet = 0, stalled = 0;
     for (;;) {
       const count = page.count();
@@ -139,7 +139,7 @@
       }
       if (!more && quiet >= settleRounds) return count;
       if (stalled >= stallMs) {
-        throw new Error('Stopped after ' + count + ' videos: YouTube did not load the rest. ' +
+        throw new Error(stallError ? stallError(count) : 'Stopped after ' + count + ' videos: YouTube did not load the rest. ' +
           'Nothing was changed. Check your connection, reload the page and try again.');
       }
       page.onProgress(count, hidden);

@@ -1,0 +1,8 @@
+{
+  "extName": {
+    "message": "YouTube 向け再生リスト整理ツール"
+  },
+  "extDescription": {
+    "message": "YouTube の再生リストや「後で見る」を再生時間やチャンネルで並べ替え、古い動画や視聴済みの動画をまとめて削除できます。"
+  }
+}

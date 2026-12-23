@@ -6,6 +6,7 @@
   window.__playlistOrganizerLoaded = true;
 
   const L = window.PlaylistOrganizerLogic;
+  const I = window.PlaylistOrganizerI18n;
   const ORIGIN = 'https://www.youtube.com';
   const BATCH = 50;
   const LISTED = 12; // videos named in the confirmation dialog
@@ -15,6 +16,8 @@
   let busy = false;
   let mountedAt = 0;
   let placeTimer = null;
+  let locale = { lang: 'en', dateLocale: 'en' };
+  let t = I.translator('en');
 
   /* ---------- reading the page ---------- */
 
@@ -81,17 +84,15 @@
     try {
       await L.waitForAll({
         count: () => {
-          if (listId() !== id) throw new Error('You left the playlist. Nothing was changed.');
+          if (listId() !== id) throw new Error(t('leftPlaylist'));
           return rows().length;
         },
         hasMore,
         isHidden: () => document.hidden,
         scroll: () => window.scrollTo(0, document.documentElement.scrollHeight),
         sleep,
-        onProgress: (n, hidden) => onProgress(hidden
-          ? 'Paused at ' + n + ' videos: keep this tab visible.'
-          : 'Loading videos… ' + n),
-      });
+        onProgress: (n, hidden) => onProgress(t(hidden ? 'paused' : 'loading', { count: n })),
+      }, { stallError: (n) => t('stalled', { count: n }) });
     } finally {
       if (listId() === id) window.scrollTo(0, startY);
     }
@@ -120,7 +121,7 @@
     const cookie = (n) => { const m = document.cookie.match(new RegExp('(?:^|;\\s*)' + n + '=([^;]+)')); return m && m[1]; };
     const sapisid = cookie('SAPISID') || cookie('__Secure-3PAPISID');
     const context = cfg('INNERTUBE_CONTEXT');
-    if (!sapisid || !context) throw new Error('Not signed in to YouTube, or the page is not ready.');
+    if (!sapisid || !context) throw new Error(t('notSignedIn'));
 
     const ts = Math.floor(Date.now() / 1000);
     const hash = await sha1Hex(ts + ' ' + sapisid + ' ' + ORIGIN);
@@ -141,15 +142,15 @@
       method: 'POST', credentials: 'include', headers,
       body: JSON.stringify({ context, playlistId, actions }),
     });
-    if (!res.ok) throw new Error('YouTube refused the change (HTTP ' + res.status + '). You may not be able to edit this playlist.');
+    if (!res.ok) throw new Error(t('refused', { status: res.status }));
     const json = await res.json();
-    if (json.status && json.status !== 'STATUS_SUCCEEDED') throw new Error('YouTube reported: ' + json.status);
+    if (json.status && json.status !== 'STATUS_SUCCEEDED') throw new Error(t('reported', { status: json.status }));
   }
 
   async function applyActions(playlistId, actions, label) {
     const batches = L.chunk(actions, BATCH);
     for (let i = 0; i < batches.length; i++) {
-      setStatus(label + ' ' + Math.min((i + 1) * BATCH, actions.length) + ' / ' + actions.length + '…');
+      setStatus(t(label, { done: Math.min((i + 1) * BATCH, actions.length), total: actions.length }));
       await editPlaylist(playlistId, batches[i]);
       await sleep(250);
     }
@@ -176,7 +177,7 @@
     if (busy) return;
     busy = true; setButtons(false);
     try { await fn(); }
-    catch (e) { setStatus('Error: ' + (e && e.message ? e.message : e), true); }
+    catch (e) { setStatus(t('error', { message: e && e.message ? e.message : e }), true); }
     finally { busy = false; setButtons(true); }
   }
 
@@ -184,11 +185,11 @@
     const id = listId();
     const items = await loadEverything(setStatus);
     const bad = items.filter((i) => !i.setVideoId);
-    if (bad.length) throw new Error(bad.length + ' videos could not be read; YouTube may have changed its page.');
-    if (items.length < 2) { setStatus('Nothing to sort.'); return; }
+    if (bad.length) throw new Error(t('unreadableCount', { count: bad.length }));
+    if (items.length < 2) { setStatus(t('nothingToSort')); return; }
     const sorted = L.sortItems(items, key, dir);
-    await applyActions(id, L.buildMoveActions(sorted.map((i) => i.setVideoId)), 'Reordering');
-    setStatus('Done. Reloading…'); await sleep(600); location.reload();
+    await applyActions(id, L.buildMoveActions(sorted.map((i) => i.setVideoId)), 'reordering');
+    setStatus(t('doneReloading')); await sleep(600); location.reload();
   }
 
   // Videos published more than `days` days ago. Exact dates are fetched only where the
@@ -198,8 +199,8 @@
       const dates = await L.lookupAll(list.map((i) => i.videoId), (videoId) => {
         if (listId() !== id) throw new Error('left the playlist');
         return fetchPublished(videoId);
-      }, { onProgress: (n, of) => setStatus('Checking publication dates… ' + n + ' / ' + of) });
-      if (listId() !== id) throw new Error('You left the playlist. Nothing was changed.');
+      }, { onProgress: (n, of) => setStatus(t('checkingDates', { done: n, total: of })) });
+      if (listId() !== id) throw new Error(t('leftPlaylist'));
       list.forEach((i) => { i.publishedMs = dates.get(i.videoId); });
     };
 
@@ -220,24 +221,26 @@
   async function doRemove(kind) {
     const id = listId();
     const items = await loadEverything(setStatus);
-    let picked, what;
+    let picked, none, intro, unchecked = '';
     if (kind === 'old') {
       const days = clampInt(ui.days.value, 1, 3650, 30);
       const found = await findOld(id, items, days);
       picked = found.picked;
-      what = 'published more than ' + days + ' days ago';
-      if (found.unchecked) what += ' (' + found.unchecked + ' could not be checked and will be kept)';
+      none = t('noneOld', { count: days });
+      intro = t('introOld', { count: days });
+      if (found.unchecked) unchecked = t('unchecked', { count: found.unchecked });
     } else {
       const pct = clampInt(ui.pct.value, 1, 100, 80);
       picked = L.selectWatched(items, pct);
-      what = 'watched ' + pct + '% or more';
+      none = t('noneWatched', { percent: pct });
+      intro = t('introWatched', { percent: pct });
     }
-    if (!picked.length) { setStatus('No videos ' + what + '.'); return; }
-    if (picked.some((i) => !i.setVideoId)) throw new Error('Some videos could not be read; YouTube may have changed its page.');
-    const ok = await confirmDialog(picked, what, items.length);
-    if (!ok) { setStatus('Cancelled. Nothing was removed.'); return; }
-    await applyActions(id, L.buildRemoveActions(picked.map((i) => i.setVideoId)), 'Removing');
-    setStatus('Removed ' + picked.length + '. Reloading…'); await sleep(600); location.reload();
+    if (!picked.length) { setStatus(unchecked ? none + ' ' + unchecked : none); return; }
+    if (picked.some((i) => !i.setVideoId)) throw new Error(t('unreadable'));
+    const ok = await confirmDialog(picked, intro, unchecked, items.length);
+    if (!ok) { setStatus(t('cancelled')); return; }
+    await applyActions(id, L.buildRemoveActions(picked.map((i) => i.setVideoId)), 'removing');
+    setStatus(t('removedReloading', { count: picked.length })); await sleep(600); location.reload();
   }
 
   const clampInt = (v, lo, hi, dflt) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt; };
@@ -269,6 +272,8 @@
     .sec + .sec { margin-top: 14px; }
     .row { display: flex; gap: 6px; margin-bottom: 6px; align-items: center; }
     .row button { flex: 1; }
+    .row input, .row .unit { flex: none; }
+    :lang(ko) { word-break: keep-all; }
     button.act { border: 1px solid #aaa; background: transparent; color: inherit; border-radius: 8px; padding: 7px 8px;
                  font-size: 13px; cursor: pointer; }
     button.act:hover:not(:disabled) { background: rgba(128,128,128,.18); }
@@ -295,11 +300,15 @@
 
   function mount() {
     if (host) return;
+    // Follow YouTube's own display language (changing it reloads the page).
+    locale = I.detect([cfg('HL'), document.documentElement.lang], navigator.language);
+    t = I.translator(locale.lang);
+
     host = el('div');
     const root = host.attachShadow({ mode: 'open' });
     root.append(el('style', { textContent: CSS }));
 
-    const wrap = el('div', { className: 'wrap' });
+    const wrap = el('div', { className: 'wrap', lang: locale.dateLocale });
     const panel = el('div', { className: 'panel', hidden: true });
     const fab = el('button', { className: 'fab', type: 'button' });
     fab.setAttribute('aria-expanded', 'false');
@@ -314,7 +323,7 @@
       svg.append(path);
       return svg;
     };
-    fab.append(icon('M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z'), el('span', { textContent: 'Organize playlist' }), icon('M7 10l5 5 5-5z', 'caret'));
+    fab.append(icon('M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z'), el('span', { textContent: t('organize') }), icon('M7 10l5 5 5-5z', 'caret'));
     fab.addEventListener('click', () => { panel.hidden = !panel.hidden; fab.setAttribute('aria-expanded', String(!panel.hidden)); });
 
     const btn = (label, fn, cls) => {
@@ -326,18 +335,19 @@
     const days = el('input', { type: 'number', value: 30, min: 1, max: 3650 });
     const pct = el('input', { type: 'number', value: 80, min: 1, max: 100 });
 
+    const heading = (key) => el('h3', { textContent: t(key) });
+    const unit = (key) => el('span', { className: 'unit', textContent: t(key) });
     panel.append(
-      el('div', { className: 'sec' }, el('h3', { textContent: 'Sort by duration' }),
-        el('div', { className: 'row' }, btn('Shortest first', () => doSort('duration', 'asc')), btn('Longest first', () => doSort('duration', 'desc')))),
-      el('div', { className: 'sec' }, el('h3', { textContent: 'Sort by channel' }),
-        el('div', { className: 'row' }, btn('A → Z', () => doSort('channel', 'asc')), btn('Z → A', () => doSort('channel', 'desc')))),
-      el('div', { className: 'sec' }, el('h3', { textContent: 'Clean up' }),
-        el('div', { className: 'row' }, btn('Remove published over', () => doRemove('old'), 'danger'), days, el('span', { textContent: 'days ago' })),
-        el('div', { className: 'row' }, btn('Remove watched at least', () => doRemove('watched'), 'danger'), pct, el('span', { textContent: '%' }))),
+      el('div', { className: 'sec' }, heading('sortDuration'),
+        el('div', { className: 'row' }, btn(t('shortest'), () => doSort('duration', 'asc')), btn(t('longest'), () => doSort('duration', 'desc')))),
+      el('div', { className: 'sec' }, heading('sortChannel'),
+        el('div', { className: 'row' }, btn(t('az'), () => doSort('channel', 'asc')), btn(t('za'), () => doSort('channel', 'desc')))),
+      el('div', { className: 'sec' }, heading('cleanUp'),
+        el('div', { className: 'row' }, btn(t('removeOld'), () => doRemove('old'), 'danger'), days, unit('daysAgo')),
+        el('div', { className: 'row' }, btn(t('removeWatched'), () => doRemove('watched'), 'danger'), pct, unit('percent'))),
     );
     const status = el('div', { className: 'status' });
-    panel.append(status, el('div', { className: 'note', textContent:
-      'You will be shown the list and asked to confirm before anything is removed. Sorting rewrites the playlist order, and works best when the playlist sort is set to Manual. Removing old videos goes by publication date; checking exact dates can take a moment.' }));
+    panel.append(status, el('div', { className: 'note', textContent: t('note') }));
 
     wrap.append(panel, fab);
     root.append(wrap);
@@ -377,28 +387,29 @@
   function setStatus(msg, isErr) { if (ui) { ui.status.textContent = msg; ui.status.classList.toggle('err', !!isErr); } }
   function setButtons(on) { if (ui) ui.buttons().forEach((b) => { b.disabled = !on; }); }
 
-  function confirmDialog(picked, what, total) {
+  function confirmDialog(picked, intro, unchecked, total) {
     return new Promise((resolve) => {
       const list = el('ul');
       const when = (p) => p.publishedMs != null
-        ? 'published ' + new Date(p.publishedMs).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+        ? t('published', { date: new Date(p.publishedMs).toLocaleDateString(locale.dateLocale, { year: 'numeric', month: 'short', day: 'numeric' }) })
         : p.published;
       picked.slice(0, LISTED).forEach((p) => list.append(el('li', { textContent: p.title + (p.channel ? ' — ' + p.channel : '') + (when(p) ? ' (' + when(p) + ')' : '') })));
-      if (picked.length > LISTED) list.append(el('li', { textContent: '…and ' + (picked.length - LISTED) + ' more' }));
+      if (picked.length > LISTED) list.append(el('li', { textContent: t('andMore', { count: picked.length - LISTED }) }));
       const done = (v) => { w.remove(); resolve(v); };
-      const cancel = el('button', { className: 'act', textContent: 'Cancel' });
-      const go = el('button', { className: 'act danger', textContent: 'Remove ' + picked.length + ' video' + (picked.length === 1 ? '' : 's') });
+      const cancel = el('button', { className: 'act', textContent: t('cancel') });
+      const go = el('button', { className: 'act danger', textContent: t('removeButton', { count: picked.length }) });
       cancel.addEventListener('click', () => done(false));
       go.addEventListener('click', () => done(true));
       const modal = el('div', { className: 'modal' },
-        el('h2', { textContent: 'Remove ' + picked.length + ' of ' + total + ' videos?' }),
-        el('div', { textContent: 'Videos ' + what + ':' }), list,
-        el('div', { textContent: 'This cannot be undone from the extension.' }),
+        el('h2', { textContent: t('confirmTitle', { selected: picked.length, count: total }) }),
+        ...(unchecked ? [el('div', { textContent: unchecked })] : []),
+        el('div', { textContent: intro }), list,
+        el('div', { textContent: t('noUndo') }),
         el('div', { className: 'btns' }, cancel, go));
       const scrim = el('div', { className: 'scrim' }, modal);
       scrim.addEventListener('click', (e) => { if (e.target === scrim) done(false); });
       const dark = document.documentElement.hasAttribute('dark');
-      const w = el('div', { className: dark ? 'dark' : '' }, scrim);
+      const w = el('div', { className: dark ? 'dark' : '', lang: locale.dateLocale }, scrim);
       ui.root.append(w);
     });
   }
