@@ -219,6 +219,6 @@ No API permissions (storage, tabs, etc.) are requested, and nothing is stored.
 | Version | Date | Notes |
 |---------|------|-------|
 | 1.0.0 | 2026-12-11 | Initial version: sort by duration/channel, remove watched, remove old. |
-| 1.0.1 | 2026-12-12 | Large playlists: loads every video before sorting or removing, and stops with an error instead of acting on a partial list. "Remove old" now goes by exact publication date instead of when the video was added. | Published. |
+| 1.0.1 | 2026-12-12 | Large playlists: loads every video before sorting or removing, and stops with an error instead of acting on a partial list. "Remove old" now goes by exact publication date instead of when the video was added. |
 | 1.0.2 | 2026-12-23 | Spanish, French, Korean, Japanese, German, Vietnamese, Chinese (Simplified and Traditional) and Portuguese (Brazil and Portugal) support, chosen automatically; "Remove old" reads YouTube's age labels in all of them. Fixes: leaving the playlist while it loads now stops the sort; leaving with the confirmation dialog open no longer leaves the panel unresponsive. |
 | 1.0.3 | 2026-12-24 | New icon; clearer name and summary. |
