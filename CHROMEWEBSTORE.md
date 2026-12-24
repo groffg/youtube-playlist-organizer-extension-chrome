@@ -86,6 +86,90 @@ Questions or feedback: see the support link on this page, or email garrett.m.gro
 >
 > YouTube および Google とは提携しておらず、公認もされていません。
 
+*Deutsch*
+> Playlist-Organizer für YouTube fügt deinen Playlists und „Später ansehen“ die Schaltfläche „Playlist organisieren“ hinzu.
+>
+> • Nach Dauer sortieren: kürzeste oder längste zuerst
+> • Nach Kanal sortieren: A bis Z oder Z bis A
+> • Angesehene Videos entfernen (standardmäßig ab 80 %; der Wert ist einstellbar)
+> • Videos entfernen, die vor mehr als 30 Tagen veröffentlicht wurden (die Anzahl der Tage ist einstellbar)
+>
+> Vor dem Entfernen siehst du immer die Liste der Videos und bestätigst. Beim Sortieren wird die manuelle Reihenfolge der Playlist überschrieben. Die Erweiterung nutzt dieselbe interne Anfrage wie die YouTube-Seite selbst, um Playlists zu bearbeiten; YouTube kann diese jederzeit ändern.
+>
+> DATENSCHUTZ: Es wird nichts erhoben. Gesendet werden nur die von dir angeforderten Änderungen und Abfragen von Veröffentlichungsdaten, aus deiner eigenen Sitzung an YouTube. Es wird nichts gespeichert.
+>
+> Nicht mit YouTube oder Google verbunden und nicht von ihnen unterstützt.
+
+*Tiếng Việt*
+> Trình sắp xếp danh sách phát cho YouTube thêm nút “Sắp xếp danh sách phát” vào danh sách phát và Xem sau.
+>
+> • Sắp xếp theo thời lượng: ngắn nhất hoặc dài nhất trước
+> • Sắp xếp theo kênh: từ A đến Z hoặc từ Z đến A
+> • Xóa video đã xem (mặc định từ 80% trở lên; bạn có thể đổi tỷ lệ)
+> • Xóa video đăng hơn 30 ngày trước (bạn có thể đổi số ngày)
+>
+> Bạn luôn thấy danh sách video và xác nhận trước khi xóa. Việc sắp xếp sẽ ghi đè thứ tự thủ công của danh sách phát. Tiện ích dùng đúng yêu cầu nội bộ mà trang YouTube dùng để chỉnh sửa danh sách phát, và YouTube có thể thay đổi nó bất cứ lúc nào.
+>
+> QUYỀN RIÊNG TƯ: không thu thập gì. Chỉ những thay đổi bạn yêu cầu và việc tra cứu ngày đăng được gửi đến YouTube từ phiên đăng nhập của bạn. Không lưu trữ gì.
+>
+> Không liên kết với YouTube hay Google và không được họ chứng thực.
+
+*简体中文*
+> YouTube 播放列表整理工具会在您的播放列表和“稍后观看”页面添加“整理播放列表”按钮。
+>
+> • 按时长排序：最短或最长优先
+> • 按频道排序：A 到 Z 或 Z 到 A
+> • 移除看过的视频（默认观看进度达到 80%，比例可调整）
+> • 移除发布超过 30 天的视频（天数可调整）
+>
+> 移除任何内容之前，您都会先看到视频列表并进行确认。排序会改写播放列表的手动顺序。本扩展程序使用与 YouTube 页面编辑播放列表时相同的内部请求，YouTube 可能随时更改它。
+>
+> 隐私：不收集任何数据。仅将您要求的更改和发布日期查询通过您自己的登录会话发送给 YouTube。不存储任何内容。
+>
+> 本扩展程序与 YouTube 和 Google 无关联，也未获得其认可。
+
+*繁體中文*
+> YouTube 播放清單整理工具會在您的播放清單和「稍後觀看」頁面加入「整理播放清單」按鈕。
+>
+> • 依時間長度排序：最短或最長優先
+> • 依頻道排序：A 到 Z 或 Z 到 A
+> • 移除看過的影片（預設觀看進度達 80%，比例可調整）
+> • 移除發布超過 30 天的影片（天數可調整）
+>
+> 移除任何內容之前，您都會先看到影片清單並加以確認。排序會改寫播放清單的手動順序。本擴充功能使用與 YouTube 頁面編輯播放清單時相同的內部要求，YouTube 可能隨時變更。
+>
+> 隱私權：不收集任何資料。只有您要求的變更和發布日期查詢會透過您自己的登入工作階段傳送給 YouTube。不儲存任何內容。
+>
+> 本擴充功能與 YouTube 和 Google 無任何關聯，亦未獲其認可。
+
+*Português (Brasil)*
+> O Organizador de playlists para YouTube adiciona o botão “Organizar playlist” às suas playlists e à lista Assistir mais tarde.
+>
+> • Classifique por duração: mais curtos ou mais longos primeiro
+> • Classifique por canal: de A a Z ou de Z a A
+> • Remova vídeos já assistidos (80% ou mais por padrão; a porcentagem é ajustável)
+> • Remova vídeos publicados há mais de 30 dias (o número de dias é ajustável)
+>
+> Você sempre vê a lista de vídeos e confirma antes de qualquer remoção. Classificar regrava a ordem manual da playlist. A extensão usa a mesma solicitação interna que a própria página do YouTube usa para editar playlists, e o YouTube pode mudá-la a qualquer momento.
+>
+> PRIVACIDADE: nada é coletado. Apenas as alterações que você pede e as consultas de data de publicação são enviadas ao YouTube, pela sua própria sessão. Nada é armazenado.
+>
+> Sem afiliação ou endosso do YouTube ou do Google.
+
+*Português (Portugal)*
+> O Organizador de playlists para YouTube acrescenta o botão “Organizar playlist” às suas playlists e à lista Ver mais tarde.
+>
+> • Ordene por duração: os mais curtos ou os mais longos primeiro
+> • Ordene por canal: de A a Z ou de Z a A
+> • Remova vídeos já vistos (80% ou mais por predefinição; a percentagem é ajustável)
+> • Remova vídeos publicados há mais de 30 dias (o número de dias é ajustável)
+>
+> Vê sempre a lista de vídeos e confirma antes de qualquer remoção. Ordenar reescreve a ordem manual da playlist. A extensão usa o mesmo pedido interno que a própria página do YouTube usa para editar playlists, e o YouTube pode alterá-lo a qualquer momento.
+>
+> PRIVACIDADE: nada é recolhido. Apenas as alterações que pedir e as consultas de data de publicação são enviadas ao YouTube, a partir da sua própria sessão. Nada é guardado.
+>
+> Sem afiliação nem aprovação do YouTube ou da Google.
+
 **Category** [REQUIRED]
 Productivity
 
@@ -126,4 +210,4 @@ No API permissions (storage, tabs, etc.) are requested, and nothing is stored.
 |---------|------|-------|
 | 1.0.0 | 2026-12-11 | Initial version: sort by duration/channel, remove watched, remove old. |
 | 1.0.1 | 2026-12-12 | Large playlists: loads every video before sorting or removing, and stops with an error instead of acting on a partial list. "Remove old" now goes by exact publication date instead of when the video was added. |
-| 1.0.2 | 2026-12-23 | Spanish, French, Korean and Japanese support, chosen automatically. Fixes: leaving the playlist while it loads now stops the sort; leaving with the confirmation dialog open no longer leaves the panel unresponsive. |
+| 1.0.2 | 2026-12-23 | Spanish, French, Korean, Japanese, German, Vietnamese, Chinese (Simplified and Traditional) and Portuguese (Brazil and Portugal) support, chosen automatically; "Remove old" reads YouTube's age labels in all of them. Fixes: leaving the playlist while it loads now stops the sort; leaving with the confirmation dialog open no longer leaves the panel unresponsive. |

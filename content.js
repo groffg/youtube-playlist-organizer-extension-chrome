@@ -28,6 +28,8 @@
   const stillOn = (id) => onPlaylistPage() && listId() === id;
   const rows = () => Array.from(document.querySelectorAll('ytd-playlist-video-renderer'));
 
+  const cfg = (k) => (window.ytcfg && window.ytcfg.get ? window.ytcfg.get(k) : undefined);
+
   function readRow(el) {
     const d = el.data || {};
     const text = (t) => (t && (t.simpleText || (t.runs && t.runs.map((r) => r.text).join('')))) || '';
@@ -57,7 +59,7 @@
 
     // e.g. "54K • 11h ago"
     const info = text(d.videoInfo) || (el.querySelector('#video-info') || {}).textContent || '';
-    const ageRange = L.parseAgeRange(info);
+    const ageRange = L.parseAgeRange(info, cfg('HL') || document.documentElement.lang);
     const published = ageRange ? info.split('•').pop().trim() : '';
 
     return {
@@ -111,8 +113,6 @@
   }
 
   /* ---------- talking to YouTube ---------- */
-
-  const cfg = (k) => (window.ytcfg && window.ytcfg.get ? window.ytcfg.get(k) : undefined);
 
   async function sha1Hex(s) {
     const buf = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(s));

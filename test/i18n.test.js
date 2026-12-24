@@ -36,8 +36,12 @@ test('detect follows the page language, then the browser, then English', () => {
   assert.deepEqual(detect([undefined, ''], 'ko-KR'), { lang: 'ko', dateLocale: 'ko-KR' });
   assert.deepEqual(detect(['en'], 'en-GB'), { lang: 'en', dateLocale: 'en-GB' });
   assert.deepEqual(detect(['fr_CA'], 'en-US'), { lang: 'fr', dateLocale: 'fr-CA' });
-  assert.deepEqual(detect(['de-DE'], 'fr-FR'), { lang: 'en', dateLocale: 'en' });
+  assert.deepEqual(detect(['nl-NL'], 'fr-FR'), { lang: 'en', dateLocale: 'en' });
   assert.deepEqual(detect([], undefined), { lang: 'en', dateLocale: 'en' });
+  for (const [tag, key] of [['zh-CN', 'zh_CN'], ['zh-TW', 'zh_TW'], ['zh-HK', 'zh_TW'], ['zh-Hans', 'zh_CN'], ['pt', 'pt_BR'], ['pt-BR', 'pt_BR'], ['pt-PT', 'pt_PT'], ['de-AT', 'de'], ['vi', 'vi']]) {
+    assert.equal(detect([tag], 'en-US').lang, key, tag);
+    assert.ok(translator(key)('removeButton', { count: 2 }).includes('2'), tag);
+  }
 });
 
 test('translator fills values and picks plural forms', () => {
