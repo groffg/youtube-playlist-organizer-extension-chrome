@@ -11,7 +11,7 @@ function shoot(html, out) {
 }
 const page = (bg, fg, title, sub, cards, css) => `<!doctype html><meta charset="utf-8"><style>
 *{box-sizing:border-box;margin:0;padding:0}body{width:1280px;height:800px;overflow:hidden;background:${bg};color:${fg};font-family:-apple-system,system-ui,sans-serif;text-align:center}
-h1{font-size:40px;padding-top:34px}p.sub{font-size:19px;opacity:.75;margin-top:8px}.grid{display:grid;grid-template-columns:repeat(4,288px);gap:20px;justify-content:center;margin-top:24px;text-align:left}
+h1{font-size:40px;padding-top:22px}p.sub{font-size:19px;opacity:.75;margin-top:8px}.grid{display:grid;grid-template-columns:repeat(4,288px);gap:20px;justify-content:center;margin-top:24px;text-align:left}
 :lang(ko){word-break:keep-all}${css}</style><h1>${title}</h1><p class="sub">${sub}</p><div class="grid">${cards}</div>`;
 const { MESSAGES } = require(path.join(root, 'i18n.js'));
 const SHOWN = [['es', 'Español'], ['de', 'Deutsch'], ['fr', 'Français'], ['pt_BR', 'Português'], ['ja', '日本語'], ['ko', '한국어'], ['zh_CN', '中文'], ['vi', 'Tiếng Việt']];
@@ -24,7 +24,7 @@ const cards = SHOWN.map(([key, label]) => {
 <div class="fab">${esc(m.organize)}</div></div>`;
 }).join('');
 shoot(page('linear-gradient(135deg,#2a2b36,#111116)', '#fff', 'Speaks your language', 'English plus Spanish, German, French, Portuguese, Japanese, Korean, Chinese and Vietnamese', cards,
-  `.card{background:#212121;border:1px solid #444;border-radius:14px;padding:14px;height:324px;display:flex;flex-direction:column;gap:6px}.name{font-size:17px;font-weight:700}
-h3{font-size:11px;text-transform:uppercase;opacity:.65;margin-top:4px}.row{display:flex;gap:6px}.row span{flex:1;border:1px solid #777;border-radius:8px;padding:6px;font-size:12px;text-align:center}
-.danger span{border-color:#ff8a80;color:#ff8a80}.fab{margin-top:auto;background:#e11d1d;border-radius:22px;padding:9px;font-weight:600;font-size:14px;text-align:center}`),
+  `.card{background:#212121;border:1px solid #444;border-radius:14px;padding:14px;height:316px;display:flex;flex-direction:column;gap:4px}.name{font-size:17px;font-weight:700}
+h3{font-size:11px;text-transform:uppercase;opacity:.65;margin-top:4px}.row{display:flex;gap:6px}.row span{flex:1;border:1px solid #777;border-radius:8px;padding:4px 6px;font-size:12px;text-align:center}
+.danger span{border-color:#ff8a80;color:#ff8a80}.fab{margin-top:auto;background:#e11d1d;border-radius:22px;padding:7px;font-weight:600;font-size:14px;text-align:center}`),
   path.join(root, 'store-assets', 'screenshot4-languages.png'));
