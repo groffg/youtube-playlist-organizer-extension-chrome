@@ -42,11 +42,12 @@ English
 | Asset | Dimensions | Status | Filename |
 |-------|-----------|--------|----------|
 | Store Icon [REQUIRED] | 128×128 PNG | ✅ Ready | icon128.png (also in store-assets/) |
-| Screenshot 1 [REQUIRED] | 1280×800 | ⏳ Not made | needs a real playlist page with the panel open |
-| Screenshot 2 [RECOMMENDED] | 1280×800 | ⏳ Not made | confirmation dialog listing videos to remove |
-| Small Promo Tile [RECOMMENDED] | 440×280 | ⏳ Not made | |
+| Screenshot 1 [REQUIRED] | 1280×800 | ✅ Ready | store-assets/screenshot1-panel.png |
+| Screenshot 2 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot2-confirm.png |
+| Screenshot 3 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot3-sorted.png |
+| Small Promo Tile [RECOMMENDED] | 440×280 | ✅ Ready | store-assets/promo-small.png (source: store-assets/src/promo-small.html) |
 
-Sources (HTML) for regenerating the images go in store-assets/src/. Use a test account or hide personal video titles in screenshots.
+Regenerate the screenshots with `node store-assets/src/screenshots.js`. They run the real extension scripts on a stand-in playlist page (store-assets/src/mock-playlist.html) with fictional videos and channels.
 
 ## Permissions Justification
 
