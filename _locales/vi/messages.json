@@ -1,8 +1,8 @@
 {
   "extName": {
-    "message": "Trình sắp xếp danh sách phát cho YouTube"
+    "message": "Sắp xếp danh sách phát cho YouTube: sắp xếp và dọn dẹp"
   },
   "extDescription": {
-    "message": "Sắp xếp danh sách phát YouTube và Xem sau theo thời lượng hoặc kênh, xóa video cũ hoặc đã xem."
+    "message": "Sắp xếp danh sách phát YouTube và Xem sau theo thời lượng hoặc kênh. Xóa hàng loạt video đã xem hoặc đã cũ."
   }
 }

@@ -1,8 +1,8 @@
 {
   "extName": {
-    "message": "Playlist-Organizer für YouTube"
+    "message": "Playlist-Organizer für YouTube: sortieren & aufräumen"
   },
   "extDescription": {
-    "message": "Sortiert YouTube-Playlists und „Später ansehen“ nach Dauer oder Kanal und entfernt alte oder schon gesehene Videos."
+    "message": "YouTube-Playlists und „Später ansehen“ nach Dauer oder Kanal sortieren. Gesehene oder alte Videos gesammelt entfernen."
   }
 }

@@ -1,8 +1,8 @@
 {
   "extName": {
-    "message": "Organisateur de playlists pour YouTube"
+    "message": "Organisateur de playlists pour YouTube : trier et nettoyer"
   },
   "extDescription": {
-    "message": "Triez vos playlists YouTube et À regarder plus tard par durée ou chaîne, et retirez les vidéos anciennes ou déjà vues."
+    "message": "Triez vos playlists YouTube et À regarder plus tard par durée ou chaîne. Retirez en bloc les vidéos vues ou anciennes."
   }
 }

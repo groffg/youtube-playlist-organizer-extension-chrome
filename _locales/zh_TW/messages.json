@@ -1,8 +1,8 @@
 {
   "extName": {
-    "message": "YouTube 播放清單整理工具"
+    "message": "YouTube 播放清單整理工具：排序與批次清理"
   },
   "extDescription": {
-    "message": "依時間長度或頻道排序 YouTube 播放清單和「稍後觀看」，並清除舊影片或看過的影片。"
+    "message": "依時間長度或頻道排序 YouTube 播放清單和「稍後觀看」，批次移除看過的影片或舊影片。"
   }
 }

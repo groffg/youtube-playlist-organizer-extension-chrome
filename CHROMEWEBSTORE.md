@@ -1,28 +1,37 @@
 # Chrome Web Store Listing — Playlist Organizer for YouTube
 
-> Last Updated: 2026-12-23
+> Last Updated: 2026-12-24
 
 ## Store Listing
 
 **Extension Name** [REQUIRED]
-Playlist Organizer for YouTube
+Playlist Organizer for YouTube: Sort & Clean Up
 
 **Short Description** [REQUIRED]
-Sort YouTube playlists and Watch Later by duration or channel, and clear out old or already-watched videos.
+Sort YouTube playlists and Watch Later by length or channel. Bulk remove watched or old videos. 11 language options.
 
 **Detailed Description** [REQUIRED]
-Playlist Organizer for YouTube adds an Organize button to your playlist pages and Watch Later list.
+Is your Watch Later out of control? Playlist Organizer for YouTube adds an Organize button to your playlists and Watch Later, so you can sort and clean them up in a few clicks instead of dragging videos one at a time.
 
-• Sort by duration: shortest or longest first
-• Sort by channel: A to Z or Z to A
-• Remove videos you have already watched (80% or more by default; you can change the percentage)
-• Remove videos published more than 30 days ago (you can change the number of days)
+SORT
+• By duration: shortest or longest first
+• By channel: A to Z or Z to A
 
-You always see the list of videos and confirm before anything is removed.
+CLEAN UP IN BULK
+• Remove videos you have already watched (80% or more by default; adjustable)
+• Remove videos published more than 30 days ago (adjustable)
+• You always see the list and confirm before anything is removed
 
-Good to know: where YouTube's rounded label (such as "1mo ago") is not enough, the extension looks up the video's exact publication date from YouTube, which can take a moment on large lists. Watched progress is read from YouTube's red progress bar. Sorting rewrites the playlist's manual order, so set the playlist sort to Manual to see the result. The extension uses the same internal request YouTube's own page uses to edit playlists, which YouTube may change at any time.
+Free, with no ads and no account. Works with large playlists: it loads every video before acting.
 
-PRIVACY: The extension collects nothing and sends nothing anywhere except the edits you ask for and publication-date lookups, which go to YouTube from your own signed-in session. It stores nothing.
+LANGUAGES
+English, Español, Français, Deutsch, Português (Brasil and Portugal), Tiếng Việt, 简体中文, 繁體中文, 한국어, 日本語. The panel follows YouTube's display language.
+
+GOOD TO KNOW
+Where YouTube's rounded age (such as "1mo ago") is not enough, the extension looks up the exact publication date, which can take a moment on large lists. Watched progress comes from YouTube's red progress bar. Sorting rewrites the playlist's manual order, so set the playlist sort to Manual to see the result. The extension uses the same internal request YouTube's own page uses to edit playlists, which YouTube may change at any time.
+
+PRIVACY
+The extension collects and stores nothing. It sends only the edits you ask for and publication-date lookups, which go to YouTube from your own signed-in session.
 
 Not affiliated with or endorsed by YouTube or Google.
 
@@ -187,6 +196,7 @@ English
 | Screenshot 1 [REQUIRED] | 1280×800 | ✅ Ready | store-assets/screenshot1-panel.png |
 | Screenshot 2 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot2-confirm.png |
 | Screenshot 3 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot3-sorted.png |
+| Screenshot 4 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot4-languages.png (source: store-assets/src/languages.js) |
 | Small Promo Tile [RECOMMENDED] | 440×280 | ✅ Ready | store-assets/promo-small.png (source: store-assets/src/promo-small.html) |
 
 Regenerate the screenshots with `node store-assets/src/screenshots.js`. They run the real extension scripts on a stand-in playlist page (store-assets/src/mock-playlist.html) with fictional videos and channels.
@@ -209,5 +219,6 @@ No API permissions (storage, tabs, etc.) are requested, and nothing is stored.
 | Version | Date | Notes |
 |---------|------|-------|
 | 1.0.0 | 2026-12-11 | Initial version: sort by duration/channel, remove watched, remove old. |
-| 1.0.1 | 2026-12-12 | Large playlists: loads every video before sorting or removing, and stops with an error instead of acting on a partial list. "Remove old" now goes by exact publication date instead of when the video was added. |
+| 1.0.1 | 2026-12-12 | Large playlists: loads every video before sorting or removing, and stops with an error instead of acting on a partial list. "Remove old" now goes by exact publication date instead of when the video was added. | Published. |
 | 1.0.2 | 2026-12-23 | Spanish, French, Korean, Japanese, German, Vietnamese, Chinese (Simplified and Traditional) and Portuguese (Brazil and Portugal) support, chosen automatically; "Remove old" reads YouTube's age labels in all of them. Fixes: leaving the playlist while it loads now stops the sort; leaving with the confirmation dialog open no longer leaves the panel unresponsive. |
+| 1.0.3 | 2026-12-24 | New icon; clearer name and summary. |
