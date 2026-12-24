@@ -1,0 +1,79 @@
+<!doctype html>
+<!-- Stand-in playlist page with fictional videos. The real logic.js and content.js run on it.
+     ?shot=panel | confirm | sorted -->
+<html><head><meta charset="utf-8"><style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1280px; height: 800px; overflow: hidden; font-family: Roboto, Arial, sans-serif; background: #fff; color: #0f0f0f; }
+  html[dark] body { background: #0f0f0f; color: #f1f1f1; }
+  .top { height: 56px; display: flex; align-items: center; justify-content: center; }
+  .search { width: 520px; height: 38px; border: 1px solid #8884; border-radius: 20px; padding: 9px 18px; font-size: 14px; color: #888; }
+  .page { display: flex; gap: 28px; padding: 8px 32px; }
+  ytd-playlist-header-renderer { display: block; width: 336px; height: 736px; flex: none; padding: 16px; border-radius: 16px; background: #eef0f6; }
+  html[dark] ytd-playlist-header-renderer { background: #1c1d26; }
+  .hero { height: 112px; border-radius: 12px; }
+  h1 { font-size: 23px; margin: 10px 0 2px; }
+  .meta { font-size: 12px; opacity: .65; }
+  .play-menu { display: flex; gap: 8px; margin-top: 10px; }
+  .play-menu span { flex: 1; text-align: center; padding: 9px; border-radius: 20px; font-size: 14px; font-weight: 600; background: #8882; }
+  .play-menu span:first-child { background: #0f0f0f; color: #fff; }
+  html[dark] .play-menu span:first-child { background: #f1f1f1; color: #0f0f0f; }
+  ytd-playlist-video-list-renderer { display: block; flex: 1; }
+  ytd-playlist-video-renderer { display: flex; gap: 14px; align-items: center; height: 92px; }
+  .num { width: 16px; font-size: 12px; opacity: .6; text-align: center; }
+  .thumb { position: relative; width: 142px; height: 80px; border-radius: 8px; overflow: hidden; flex: none; }
+  .thumb svg { width: 100%; height: 100%; display: block; }
+  .dur { position: absolute; right: 4px; bottom: 6px; background: #000c; color: #fff; font-size: 12px; font-weight: 600; padding: 2px 5px; border-radius: 4px; }
+  .bar { position: absolute; left: 0; bottom: 0; height: 4px; background: #e11d1d; }
+  .t { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+  .c { font-size: 12px; opacity: .65; }
+</style></head><body>
+<div class="top"><div class="search">Search</div></div>
+<div class="page">
+  <ytd-playlist-header-renderer>
+    <div class="hero"></div>
+    <h1>Watch later</h1>
+    <div class="meta" id="count"></div>
+    <div class="play-menu"><span>▶ Play all</span><span>Shuffle</span></div>
+  </ytd-playlist-header-renderer>
+  <ytd-playlist-video-list-renderer></ytd-playlist-video-list-renderer>
+</div>
+<script src="/logic.js"></script>
+<script>
+  const shot = new URL(location.href).searchParams.get('shot');
+  if (shot === 'sorted') document.documentElement.setAttribute('dark', '');
+  // title, channel, seconds, age, watched %
+  let videos = [
+    ['Building a Raised Garden Bed From Scratch', 'Fernwood Workshop', 1122, '2mo ago', 100],
+    ['A Slow Morning Walk Through the Old Town', 'Quiet Atlas', 2538, '3w ago', 0],
+    ['Sourdough for People Who Keep Failing', 'Mill & Crumb', 864, '1y ago', 92],
+    ['How Tides Actually Work', 'Paper Lantern Science', 557, '5d ago', 0],
+    ['Restoring a 1960s Desk Lamp', 'Fernwood Workshop', 1745, '4mo ago', 35],
+    ['Five Chords, Twenty Songs', 'Basement Strings', 731, '2d ago', 0],
+    ['Packing Light for a Week in the Mountains', 'North Ridge Trails', 618, '8mo ago', 85],
+    ['One-Pan Dinners for Busy Weeks', 'Mill & Crumb', 402, '6h ago', 0],
+    ['The Quiet Math Behind Map Projections', 'Paper Lantern Science', 1389, '2w ago', 0],
+  ];
+  if (shot === 'sorted') videos = PlaylistOrganizerLogic.sortItems(videos.map((v) => ({ v, duration: v[2] })), 'duration', 'asc').map((x) => x.v);
+  const hues = { 'Fernwood Workshop': 28, 'Quiet Atlas': 205, 'Mill & Crumb': 42, 'Paper Lantern Science': 262, 'Basement Strings': 340, 'North Ridge Trails': 150 };
+  const art = (h) => `<svg viewBox="0 0 142 80" preserveAspectRatio="none"><rect width="142" height="80" fill="hsl(${h},45%,62%)"/><circle cx="108" cy="24" r="12" fill="hsl(${h},70%,88%)"/><path d="M0 66L42 30L76 62L100 44L142 74V80H0Z" fill="hsl(${h},42%,34%)"/></svg>`;
+  const clock = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  document.querySelector('.hero').innerHTML = art(225).replace('<svg ', '<svg width="100%" height="100%" style="border-radius:12px" ');
+  document.getElementById('count').textContent = videos.length + ' videos • Private';
+  videos.forEach(([title, channel, secs, age, pct], i) => {
+    const row = document.createElement('ytd-playlist-video-renderer');
+    row.innerHTML = `<div class="num">${i + 1}</div><div class="thumb">${art(hues[channel])}<span class="dur">${clock(secs)}</span>${pct ? `<div class="bar" style="width:${pct}%"></div>` : ''}</div><div><div class="t">${title.replace(/&/g, '&amp;')}</div><div class="c">${channel.replace(/&/g, '&amp;')} • ${age}</div></div>`;
+    row.data = {
+      videoId: 'v' + i, setVideoId: 's' + i, lengthSeconds: String(secs),
+      title: { simpleText: title }, shortBylineText: { simpleText: channel }, videoInfo: { simpleText: age },
+      thumbnailOverlays: pct ? [{ thumbnailOverlayResumePlaybackRenderer: { percentDurationWatched: pct } }] : [],
+    };
+    document.querySelector('ytd-playlist-video-list-renderer').append(row);
+  });
+</script>
+<script src="/content.js"></script>
+<script>
+  const root = Array.from(document.querySelectorAll('div')).find((d) => d.shadowRoot).shadowRoot;
+  root.querySelector('.fab').click();
+  if (shot === 'confirm') Array.from(root.querySelectorAll('button.act')).find((b) => b.textContent === 'Remove watched at least').click();
+</script>
+</body></html>
