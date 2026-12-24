@@ -6,7 +6,7 @@ const { execFile } = require('child_process');
 
 const root = path.join(__dirname, '..', '..');
 const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const files = { '/playlist': 'store-assets/src/mock-playlist.html', '/logic.js': 'logic.js', '/content.js': 'content.js' };
+const files = { '/playlist': 'store-assets/src/mock-playlist.html', '/logic.js': 'logic.js', '/i18n.js': 'i18n.js', '/content.js': 'content.js' };
 
 const server = http.createServer((req, res) => {
   const file = files[req.url.split('?')[0]];

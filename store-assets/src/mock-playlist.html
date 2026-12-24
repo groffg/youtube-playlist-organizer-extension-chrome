@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Stand-in playlist page with fictional videos. The real logic.js and content.js run on it.
+<!-- Stand-in playlist page with fictional videos. The extension's real content scripts run on it.
      ?shot=panel | confirm | sorted -->
 <html><head><meta charset="utf-8"><style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -70,6 +70,7 @@
     document.querySelector('ytd-playlist-video-list-renderer').append(row);
   });
 </script>
+<script src="/i18n.js"></script>
 <script src="/content.js"></script>
 <script>
   const root = Array.from(document.querySelectorAll('div')).find((d) => d.shadowRoot).shadowRoot;

@@ -130,7 +130,7 @@
       cancelled: 'Annulé. Rien n’a été retiré.',
       published: 'publiée le {date}',
       andMore: '…et {count} de plus',
-      confirmTitle: { one: 'Retirer {selected} vidéo sur {count} ?', other: 'Retirer {selected} vidéos sur {count} ?' },
+      confirmTitle: { one: 'Retirer {selected} sur {count} vidéo ?', other: 'Retirer {selected} sur {count} vidéos ?' },
       noUndo: 'Cette action ne peut pas être annulée depuis l’extension.',
       cancel: 'Annuler',
       removeButton: { one: 'Retirer {count} vidéo', other: 'Retirer {count} vidéos' },

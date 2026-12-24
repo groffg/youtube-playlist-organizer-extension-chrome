@@ -45,7 +45,18 @@ test('translator fills values and picks plural forms', () => {
   assert.equal(en('removeButton', { count: 1 }), 'Remove 1 video');
   assert.equal(en('removeButton', { count: 2 }), 'Remove 2 videos');
   assert.equal(en('confirmTitle', { selected: 1, count: 5 }), 'Remove 1 of 5 videos?');
+  assert.equal(translator('fr')('confirmTitle', { selected: 1, count: 5 }), 'Retirer 1 sur 5 vidéos ?');
   assert.equal(translator('ja')('loading', { count: 7 }), '動画を読み込んでいます… 7');
   assert.equal(translator('fr')('removeButton', { count: 1000000 }), 'Retirer 1000000 vidéos');
   assert.throws(() => en('nope'), /Unknown message/);
+});
+
+test('the screenshot mock page loads and serves every content script', () => {
+  const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const page = read('store-assets/src/mock-playlist.html');
+  const server = read('store-assets/src/screenshots.js');
+  for (const script of JSON.parse(read('manifest.json')).content_scripts.flatMap((c) => c.js)) {
+    assert.ok(page.includes(`<script src="/${script}"></script>`), 'mock page: ' + script);
+    assert.ok(server.includes(`'/${script}': '${script}'`), 'screenshot server: ' + script);
+  }
 });

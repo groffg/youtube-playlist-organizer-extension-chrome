@@ -16,6 +16,7 @@
   let busy = false;
   let mountedAt = 0;
   let placeTimer = null;
+  let dialog = null;   // the open confirmation dialog: { listId, close }
   let locale = { lang: 'en', dateLocale: 'en' };
   let t = I.translator('en');
 
@@ -24,6 +25,7 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const listId = () => new URL(location.href).searchParams.get('list');
   const onPlaylistPage = () => location.pathname === '/playlist' && !!listId();
+  const stillOn = (id) => onPlaylistPage() && listId() === id;
   const rows = () => Array.from(document.querySelectorAll('ytd-playlist-video-renderer'));
 
   function readRow(el) {
@@ -84,7 +86,7 @@
     try {
       await L.waitForAll({
         count: () => {
-          if (listId() !== id) throw new Error(t('leftPlaylist'));
+          if (!stillOn(id)) throw new Error(t('leftPlaylist'));
           return rows().length;
         },
         hasMore,
@@ -94,7 +96,7 @@
         onProgress: (n, hidden) => onProgress(t(hidden ? 'paused' : 'loading', { count: n })),
       }, { stallError: (n) => t('stalled', { count: n }) });
     } finally {
-      if (listId() === id) window.scrollTo(0, startY);
+      if (stillOn(id)) window.scrollTo(0, startY);
     }
     return readAll();
   }
@@ -187,6 +189,7 @@
     const bad = items.filter((i) => !i.setVideoId);
     if (bad.length) throw new Error(t('unreadableCount', { count: bad.length }));
     if (items.length < 2) { setStatus(t('nothingToSort')); return; }
+    if (!stillOn(id)) throw new Error(t('leftPlaylist'));
     const sorted = L.sortItems(items, key, dir);
     await applyActions(id, L.buildMoveActions(sorted.map((i) => i.setVideoId)), 'reordering');
     setStatus(t('doneReloading')); await sleep(600); location.reload();
@@ -197,10 +200,10 @@
   async function findOld(id, items, days) {
     const lookup = async (list) => {
       const dates = await L.lookupAll(list.map((i) => i.videoId), (videoId) => {
-        if (listId() !== id) throw new Error('left the playlist');
+        if (!stillOn(id)) throw new Error('left the playlist');
         return fetchPublished(videoId);
       }, { onProgress: (n, of) => setStatus(t('checkingDates', { done: n, total: of })) });
-      if (listId() !== id) throw new Error(t('leftPlaylist'));
+      if (!stillOn(id)) throw new Error(t('leftPlaylist'));
       list.forEach((i) => { i.publishedMs = dates.get(i.videoId); });
     };
 
@@ -237,8 +240,10 @@
     }
     if (!picked.length) { setStatus(unchecked ? none + ' ' + unchecked : none); return; }
     if (picked.some((i) => !i.setVideoId)) throw new Error(t('unreadable'));
+    if (!stillOn(id)) throw new Error(t('leftPlaylist'));
     const ok = await confirmDialog(picked, intro, unchecked, items.length);
     if (!ok) { setStatus(t('cancelled')); return; }
+    if (!stillOn(id)) throw new Error(t('leftPlaylist'));
     await applyActions(id, L.buildRemoveActions(picked.map((i) => i.setVideoId)), 'removing');
     setStatus(t('removedReloading', { count: picked.length })); await sleep(600); location.reload();
   }
@@ -395,7 +400,7 @@
         : p.published;
       picked.slice(0, LISTED).forEach((p) => list.append(el('li', { textContent: p.title + (p.channel ? ' — ' + p.channel : '') + (when(p) ? ' (' + when(p) + ')' : '') })));
       if (picked.length > LISTED) list.append(el('li', { textContent: t('andMore', { count: picked.length - LISTED }) }));
-      const done = (v) => { w.remove(); resolve(v); };
+      const done = (v) => { dialog = null; w.remove(); resolve(v); };
       const cancel = el('button', { className: 'act', textContent: t('cancel') });
       const go = el('button', { className: 'act danger', textContent: t('removeButton', { count: picked.length }) });
       cancel.addEventListener('click', () => done(false));
@@ -411,12 +416,17 @@
       const dark = document.documentElement.hasAttribute('dark');
       const w = el('div', { className: dark ? 'dark' : '', lang: locale.dateLocale }, scrim);
       ui.root.append(w);
+      dialog = { listId: listId(), close: () => done(false) };
     });
   }
 
   /* ---------- lifecycle: YouTube is a single-page app ---------- */
 
-  function refresh() { onPlaylistPage() ? mount() : unmount(); }
+  function refresh() {
+    // Cancel a dialog left open for another page, so its operation ends and the panel works again.
+    if (dialog && !stillOn(dialog.listId)) dialog.close();
+    onPlaylistPage() ? mount() : unmount();
+  }
   document.addEventListener('yt-navigate-finish', refresh);
   window.addEventListener('popstate', refresh);
   removeOldRecords();
