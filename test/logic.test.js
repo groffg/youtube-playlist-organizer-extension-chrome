@@ -132,6 +132,11 @@ test('waitForAll throws, rather than returning, when loading stalls', async () =
   await assert.rejects(L.waitForAll(page, opts), /Stopped after 200 videos.*Nothing was changed/);
 });
 
+test('waitForAll reports a stall with the caller\'s message', async () => {
+  const page = fakePage({ total: 500, arrivals: { 2: 200 } });
+  await assert.rejects(L.waitForAll(page, { ...opts, stallError: (n) => 'detenido ' + n }), { message: 'detenido 200' });
+});
+
 test('waitForAll does not count time in a hidden tab as stalling', async () => {
   const page = fakePage({ total: 200, arrivals: { 210: 200 }, hiddenUntil: 200 });
   assert.equal(await L.waitForAll(page, opts), 200);

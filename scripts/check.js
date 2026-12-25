@@ -5,8 +5,17 @@ const m = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
 const errs = [];
 if (m.manifest_version !== 3) errs.push('manifest_version must be 3');
 if (!/^\d+(\.\d+){0,3}$/.test(m.version)) errs.push('bad version ' + m.version);
-if ((m.name || '').length > 75) errs.push('name too long');
-if ((m.description || '').length > 132) errs.push('description over 132 chars (' + m.description.length + ')');
+// The name and description are limited in every language, so check each locale's text.
+if (!m.default_locale || !fs.existsSync('_locales/' + m.default_locale + '/messages.json')) errs.push('default_locale missing');
+for (const locale of fs.readdirSync('_locales')) {
+  const messages = JSON.parse(fs.readFileSync('_locales/' + locale + '/messages.json', 'utf8'));
+  for (const [field, limit] of [['name', 75], ['description', 132]]) {
+    const key = /^__MSG_(\w+)__$/.exec(m[field] || '');
+    const text = key ? messages[key[1]] && messages[key[1]].message : m[field];
+    if (!text) errs.push(locale + ': missing ' + field);
+    else if (text.length > limit) errs.push(locale + ': ' + field + ' over ' + limit + ' chars (' + text.length + ')');
+  }
+}
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
 if (pkg.version !== m.version) errs.push('package.json version ' + pkg.version + ' != manifest ' + m.version);
 const files = [...Object.values(m.icons || {}), ...(m.content_scripts || []).flatMap((c) => [...(c.js || []), ...(c.css || [])])];

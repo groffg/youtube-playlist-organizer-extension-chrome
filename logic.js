@@ -50,17 +50,49 @@
   const DAY_MS = 24 * 60 * 60 * 1000;
 
   // The playlist only shows a rounded age such as "3h ago", "2w ago" or "Streamed 5mo ago".
-  // Returns the range of days the true age can fall in, deliberately a little wide, or null
-  // if there is no such label (non-English page, live video).
   const UNIT_DAYS = { s: [1 / 86400, 1 / 86400], mi: [1 / 1440, 1 / 1440], h: [1 / 24, 1 / 24], d: [1, 1], w: [7, 7], mo: [28, 31], y: [365, 366] };
-  function parseAgeRange(text) {
-    const m = /(\d+)\s*(seconds?|secs?|s|minutes?|mins?|months?|mo|m|hours?|hrs?|h|days?|d|weeks?|wks?|w|years?|yrs?|y)\s+ago\b/i
-      .exec(typeof text === 'string' ? text : '');
-    if (!m) return null;
-    const u = m[2].toLowerCase();
-    const key = u.startsWith('mo') ? 'mo' : u.startsWith('m') ? 'mi' : u[0];
-    const n = Number(m[1]);
-    return { min: Math.max(0, n * UNIT_DAYS[key][0] - 1), max: (n + 1) * UNIT_DAYS[key][1] + 1 };
+
+  // Age labels as YouTube writes them in other display languages (short and long forms, taken
+  // from real pages in December 2026). The whole label must match, so anything unfamiliar gets
+  // an exact date lookup instead of a guess. Note "m" / "m." are months in Spanish and French.
+  const age = (before, units, after) => Object.entries(units).map(([unit, words]) =>
+    [unit, new RegExp(('^' + before + '(\\d+) ?(?:' + words + ')' + after + '$').normalize('NFC'), 'u')]);
+  const AGE_LABELS = {
+    de: age('vor ', { mi: 'Min\\.|Minuten?', h: 'Std\\.|Stunden?', d: 'Tag|Tagen', w: 'Woche|Wochen', mo: 'Monat|Monaten', y: 'Jahr|Jahren' }, '(?: gestreamt)?'),
+    es: age('(?:(?:Emitido|Transmitido) )?hace ', { mi: 'min|minutos?', h: 'h|horas?', d: 'd|días?', w: 'sem\\.|semanas?', mo: 'm|mes|meses', y: 'a|años?' }, ''),
+    fr: age('(?:Diffusée? )?il y a ', { mi: 'min|minutes?', h: 'h|heures?', d: 'j|jours?', w: 'sem\\.|semaines?', mo: 'm\\.|mois', y: 'a|ans?' }, ''),
+    pt: age('(?:Transmitido )?há ', { mi: 'min\\.?|minutos?', h: 'h|horas?', d: 'dias?', w: 'sem\\.|semanas?', mo: 'mês|meses', y: 'anos?' }, ''),
+    vi: age('(?:Phát trực tiếp )?', { mi: 'phút', h: 'giờ', d: 'ngày', w: 'tuần', mo: 'tháng', y: 'năm' }, ' trước'),
+    ja: age('', { mi: '分', h: '時間', d: '日', w: '週間', mo: 'か月', y: '年' }, ' ?前(?: に配信済み)?'),
+    ko: age('(?:스트리밍 시간: )?', { mi: '분', h: '시간', d: '일', w: '주', mo: '개월', y: '년' }, ' 전'),
+    zh: age('(?:(?:直播时间|直播時間)：)?', { mi: '分钟|分鐘', h: '小时|小時', d: '天|日', w: '周|週|星期', mo: '个月|個月', y: '年' }, ' ?前(?:曾經串流)?'),
+  };
+
+  function labelUnit(text, lang) {
+    if (lang === 'en') {
+      const m = /(\d+)\s*(seconds?|secs?|s|minutes?|mins?|months?|mo|m|hours?|hrs?|h|days?|d|weeks?|wks?|w|years?|yrs?|y)\s+ago\b/i.exec(text);
+      if (!m) return null;
+      const u = m[2].toLowerCase();
+      return [Number(m[1]), u.startsWith('mo') ? 'mo' : u.startsWith('m') ? 'mi' : u[0]];
+    }
+    // The label follows the view count: "54K • 11h ago".
+    const label = text.split('•').pop().replace(/\s+/g, ' ').trim().normalize('NFC');
+    for (const [unit, pattern] of Object.prototype.hasOwnProperty.call(AGE_LABELS, lang) ? AGE_LABELS[lang] : []) {
+      const m = pattern.exec(label);
+      if (m) return [Number(m[1]), unit];
+    }
+    return null;
+  }
+
+  // Returns the range of days the true age can fall in, deliberately a little wide, or null
+  // if there is no label we recognize (unsupported language, live video). `hl` is YouTube's
+  // display language.
+  function parseAgeRange(text, hl) {
+    const lang = String(hl || 'en').split(/[-_]/)[0].toLowerCase();
+    const found = labelUnit(typeof text === 'string' ? text : '', lang);
+    if (!found) return null;
+    const [n, unit] = found;
+    return { min: Math.max(0, n * UNIT_DAYS[unit][0] - 1), max: (n + 1) * UNIT_DAYS[unit][1] + 1 };
   }
 
   // 'old' / 'new' when the label alone settles "more than `days` days old", else 'check'.
@@ -125,7 +157,7 @@
   // partial list. Time spent with the tab hidden does not count as stalling, because
   // YouTube does not load more videos in a hidden tab.
   async function waitForAll(page, options) {
-    const { stepMs = 500, settleRounds = 3, stallMs = 30000 } = options || {};
+    const { stepMs = 500, settleRounds = 3, stallMs = 30000, stallError } = options || {};
     let last = -1, quiet = 0, stalled = 0;
     for (;;) {
       const count = page.count();
@@ -139,7 +171,7 @@
       }
       if (!more && quiet >= settleRounds) return count;
       if (stalled >= stallMs) {
-        throw new Error('Stopped after ' + count + ' videos: YouTube did not load the rest. ' +
+        throw new Error(stallError ? stallError(count) : 'Stopped after ' + count + ' videos: YouTube did not load the rest. ' +
           'Nothing was changed. Check your connection, reload the page and try again.');
       }
       page.onProgress(count, hidden);
