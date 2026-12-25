@@ -197,6 +197,7 @@ English
 | Screenshot 2 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot2-confirm.png |
 | Screenshot 3 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot3-sorted.png |
 | Screenshot 4 [RECOMMENDED] | 1280×800 | ✅ Ready | store-assets/screenshot4-languages.png (source: store-assets/src/languages.js) |
+| Localized screenshot (one per non-English language) [REQUIRED] | 1280×800 | ✅ Ready | store-assets/localized/<locale>/ (source: store-assets/src/localized.js) |
 | Small Promo Tile [RECOMMENDED] | 440×280 | ✅ Ready | store-assets/promo-small.png (source: store-assets/src/promo-small.html) |
 
 Regenerate the screenshots with `node store-assets/src/screenshots.js`. They run the real extension scripts on a stand-in playlist page (store-assets/src/mock-playlist.html) with fictional videos and channels.
