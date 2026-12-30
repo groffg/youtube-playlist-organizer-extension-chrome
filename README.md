@@ -24,7 +24,7 @@ To add a language, add a block to `MESSAGES` in `i18n.js`, a matching `_locales/
 - **Sorting rewrites the playlist's manual order.** Set the playlist's sort to *Manual* to see the result. 
 - **Large playlists take a while**, since all videos must be loaded first. Keep the tab visible while they load. If YouTube stops delivering videos for 30 seconds, the extension reports an error and changes nothing.
 - You can only change playlists you own, and Watch Later.
-- The extension reads YouTube's classic playlist rows. Where YouTube shows its newer row layout (seen signed out), it cannot read the list.
+- Both of YouTube's playlist layouts are supported. In the newer one the extension asks YouTube for the list instead of scrolling the page. Editing in the newer layout has only been tested against simulated edit permission, because no signed-in account showing it was available.
 - Not tested against every account type (for example brand accounts).
 
 ## Privacy

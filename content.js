@@ -21,6 +21,7 @@
   const removed = new Set(); // setVideoIds it has deleted
   let deletions = Promise.resolve(); // runs those deletes one at a time
   let staleList = null; // a playlist deleted from before it had fully loaded
+  let lockupList = null; // the new layout's videos: { id, items (null while fetching) }
   let locale = { lang: 'en', dateLocale: 'en' };
   let t = I.translator('en');
 
@@ -33,6 +34,13 @@
   const allRows = () => Array.from(document.querySelectorAll('ytd-playlist-video-renderer'));
   const setIdOf = (row) => (row.data && row.data.setVideoId) || '';
   const rows = () => allRows().filter((row) => !removed.has(setIdOf(row)));
+
+  // YouTube's newer layout. Its rows do not carry the data, so it is fetched (see fetchPlaylist).
+  const lockupRows = (id) => Array.from(document.querySelectorAll('yt-lockup-view-model')).filter((row) => {
+    const a = row.querySelector('a[href*="/watch"]');
+    return !!a && new URL(a.href, ORIGIN).searchParams.get('list') === id;
+  });
+  const isNewLayout = () => !allRows().some((row) => row.offsetParent !== null) && lockupRows(listId()).length > 0;
   const titleOf = (d) => (d && d.title && (d.title.simpleText || (d.title.runs && d.title.runs.map((r) => r.text).join('')))) || '';
 
   const cfg = (k) => (window.ytcfg && window.ytcfg.get ? window.ytcfg.get(k) : undefined);
@@ -90,6 +98,7 @@
 
   // Playlists load ~100 videos at a time as you scroll. Returns the complete list or throws.
   async function loadEverything(onProgress) {
+    if (isNewLayout()) return fetchPlaylist(listId(), (n) => onProgress(t('loading', { count: n })));
     const startY = window.scrollY;
     const id = listId();
     try {
@@ -126,7 +135,8 @@
     return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
   }
 
-  async function editPlaylist(playlistId, actions) {
+  // A signed-in request to the service YouTube's own pages use.
+  async function youtubei(endpoint, body) {
     const cookie = (n) => { const m = document.cookie.match(new RegExp('(?:^|;\\s*)' + n + '=([^;]+)')); return m && m[1]; };
     const sapisid = cookie('SAPISID') || cookie('__Secure-3PAPISID');
     const context = cfg('INNERTUBE_CONTEXT');
@@ -146,14 +156,39 @@
     if (delegated) headers['X-Goog-PageId'] = delegated;
 
     const key = cfg('INNERTUBE_API_KEY');
-    const url = ORIGIN + '/youtubei/v1/browse/edit_playlist?prettyPrint=false' + (key ? '&key=' + encodeURIComponent(key) : '');
+    const url = ORIGIN + '/youtubei/v1/' + endpoint + '?prettyPrint=false' + (key ? '&key=' + encodeURIComponent(key) : '');
     const res = await fetch(url, {
       method: 'POST', credentials: 'include', headers,
-      body: JSON.stringify({ context, playlistId, actions }),
+      body: JSON.stringify({ context, ...body }),
     });
     if (!res.ok) throw new Error(t('refused', { status: res.status }));
-    const json = await res.json();
+    return res.json();
+  }
+
+  async function editPlaylist(playlistId, actions) {
+    const json = await youtubei('browse/edit_playlist', { playlistId, actions });
     if (json.status && json.status !== 'STATUS_SUCCEEDED') throw new Error(t('reported', { status: json.status }));
+  }
+
+  // The whole playlist, page by page, for the new layout. Returns the complete list or throws.
+  async function fetchPlaylist(id, onProgress) {
+    const lang = cfg('HL') || document.documentElement.lang;
+    const items = [];
+    const seen = new Set();
+    let body = { browseId: 'VL' + id };
+    while (body) {
+      const page = L.readPage(await youtubei('browse', body));
+      // An empty first page under a list that shows videos means the response was not understood.
+      if (!items.length && !page.videos.length) throw new Error(t('unreadable'));
+      page.videos.forEach((v) => items.push(v.lockup ? L.parseLockup(v.lockup, id, lang)
+        : readRow({ data: v.classic, querySelector: () => null })));
+      if (onProgress) onProgress(items.length);
+      if (!stillOn(id)) throw new Error(t('leftPlaylist'));
+      if (page.token && seen.has(page.token)) throw new Error(t('stalled', { count: items.length }));
+      seen.add(page.token);
+      body = page.token ? { continuation: page.token } : null;
+    }
+    return items.filter((it) => it.videoId && !removed.has(it.setVideoId));
   }
 
   async function applyActions(playlistId, actions, label) {
@@ -273,18 +308,18 @@
     }));
   }
 
-  function deleteRow(row) {
+  // entry() returns { setVideoId, title } for the video the row shows now, or null.
+  function deleteRow(row, entry) {
     const id = listId();
-    const data = row.data;
-    if (busy || !L.canRemove(data, id) || pending.has(data.setVideoId)) return;
-    const setVideoId = data.setVideoId;
-    const title = titleOf(data);
+    const video = entry();
+    if (busy || !video || pending.has(video.setVideoId)) return;
+    const { setVideoId, title } = video;
     pending.add(setVideoId);
     setButtons(false);
     deletions = deletions.then(async () => {
       try {
         await editPlaylist(id, L.buildRemoveActions([setVideoId]));
-        if (hasMore()) staleList = id;
+        if (!isNewLayout() && hasMore()) staleList = id;
         removed.add(setVideoId);
         dropRow(row, setVideoId);
         setStatus(t('removedOne', { title }));
@@ -298,11 +333,11 @@
     });
   }
 
-  function trashButton(row) {
+  function trashButton(row, entry) {
     const b = el('button', { className: 'plo-trash', type: 'button', title: t('deleteVideo') });
     b.setAttribute('aria-label', t('deleteVideo'));
     b.append(icon(TRASH));
-    b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); deleteRow(row); });
+    b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); deleteRow(row, entry); });
     return b;
   }
 
@@ -310,13 +345,52 @@
   // YouTube adds and reuses rows as you scroll, so this re-runs every second.
   function decorate() {
     const id = listId();
+    decorateLockups(id);
     allRows().forEach((row) => {
       row.classList.toggle('plo-removed', removed.has(setIdOf(row)));
       let b = row.querySelector(':scope > .plo-trash');
       const menu = row.querySelector(':scope > #menu');
       if (!menu || !L.canRemove(row.data, id)) { if (b) b.remove(); return; }
-      if (!b) { b = trashButton(row); menu.before(b); }
+      if (!b) {
+        b = trashButton(row, () => (L.canRemove(row.data, listId()) ? { setVideoId: row.data.setVideoId, title: titleOf(row.data) } : null));
+        menu.before(b);
+      }
       b.disabled = busy || pending.has(row.data.setVideoId);
+    });
+  }
+
+  // The page holds data for the first videos only. It shows whether you can edit this playlist.
+  const editableLockups = (id) => Array.from(document.querySelectorAll('yt-item-section-renderer'))
+    .some((s) => ((s.data && s.data.contents) || []).some((c) => c.lockupViewModel && L.entryId(c.lockupViewModel, id)));
+
+  function decorateLockups(id) {
+    const found = lockupRows(id);
+    if (!found.length) return;
+    if (!lockupList || lockupList.id !== id) {
+      if (!editableLockups(id)) return;
+      const list = { id, items: null };
+      lockupList = list;
+      fetchPlaylist(id).then((items) => { list.items = items; decorate(); })
+        .catch((e) => setStatus(t('error', { message: e && e.message ? e.message : e }), true));
+    }
+    if (!lockupList.items) return;
+
+    // Match rows to fetched videos in order, so that a video saved twice keeps its own entry.
+    const queues = new Map();
+    lockupList.items.forEach((it) => { if (!queues.has(it.videoId)) queues.set(it.videoId, []); queues.get(it.videoId).push(it); });
+    found.forEach((row) => {
+      const videoId = new URL(row.querySelector('a[href*="/watch"]').href, ORIGIN).searchParams.get('v');
+      const video = (queues.get(videoId) || []).shift();
+      row.classList.toggle('plo-removed', !!video && removed.has(video.setVideoId));
+      let b = row.querySelector('.plo-trash');
+      const more = row.querySelector('yt-lockup-metadata-view-model button-view-model');
+      if (!video || !video.setVideoId || !more) { if (b) b.remove(); return; }
+      if (!b) {
+        b = trashButton(row, () => b.video);
+        more.parentElement.before(b);
+      }
+      b.video = video;
+      b.disabled = busy || pending.has(video.setVideoId);
     });
   }
 
@@ -332,7 +406,8 @@
     .plo-trash:hover:not(:disabled) { background: #9e3b2c; color: #fff; }
     .plo-trash:focus-visible { outline: 2px solid currentColor; }
     .plo-trash:disabled { opacity: .35; cursor: default; }
-    ytd-playlist-video-renderer.plo-removed { display: none !important; }
+    yt-lockup-metadata-view-model .plo-trash { align-self: flex-start; margin: 0 32px 0 auto; }
+    ytd-playlist-video-renderer.plo-removed, yt-lockup-view-model.plo-removed { display: none !important; }
   `;
 
   const CSS = `
@@ -463,6 +538,7 @@
     if (!host) return;
     document.querySelectorAll('.plo-trash, #plo-row-style').forEach((n) => n.remove());
     host.remove(); host = null; ui = null;
+    lockupList = null;
   }
 
   // Dock under the Play all / Shuffle row. YouTube has two header layouts: Watch Later and some

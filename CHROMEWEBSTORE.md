@@ -219,7 +219,7 @@ Regenerate the screenshots with `node store-assets/src/screenshots.js`. They run
 
 | Permission | Type | Justification |
 |------------|------|---------------|
-| `https://www.youtube.com/*` (content script match) | content_scripts matches | The panel must appear on YouTube playlist pages. YouTube is a single-page app, so the script loads on all youtube.com pages and only shows itself on `/playlist` pages. It runs in the page's own world to read the video list and session settings YouTube keeps there. |
+| `https://www.youtube.com/*` (content script match) | content_scripts matches | The panel must appear on YouTube playlist pages. YouTube is a single-page app, so the script loads on all youtube.com pages and only shows itself on `/playlist` pages. It runs in the page's own world to read the video list and session settings YouTube keeps there, and to request the list from YouTube where the newer layout does not put it all on the page. |
 
 No API permissions (storage, tabs, etc.) are requested, and nothing is stored.
 
@@ -236,4 +236,4 @@ No API permissions (storage, tabs, etc.) are requested, and nothing is stored.
 | 1.0.1 | 2026-12-12 | Large playlists: loads every video before sorting or removing, and stops with an error instead of acting on a partial list. "Remove old" now goes by exact publication date instead of when the video was added. |
 | 1.0.2 | 2026-12-23 | Spanish, French, Korean, Japanese, German, Vietnamese, Chinese (Simplified and Traditional) and Portuguese (Brazil and Portugal) support, chosen automatically; "Remove old" reads YouTube's age labels in all of them. Fixes: leaving the playlist while it loads now stops the sort; leaving with the confirmation dialog open no longer leaves the panel unresponsive. |
 | 1.0.3 | 2026-12-24 | New icon; clearer name and summary. |
-| 1.0.4 | 2026-12-30 | Trash can on each video for one-click removal; brick-red Organize button with a larger open/close arrow. |
+| 1.0.4 | 2026-12-30 | Trash can on each video for one-click removal; brick-red Organize button with a larger open/close arrow; support for YouTube's newer playlist layout. |
