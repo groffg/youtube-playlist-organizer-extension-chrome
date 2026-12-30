@@ -148,3 +148,15 @@ test('waitForAll settles quickly when everything is already loaded', async () =>
   assert.equal(await L.waitForAll(page, opts), 100);
   assert.equal(page.ticks(), 3);
 });
+
+test('canRemove: only rows whose menu can remove them from this playlist', () => {
+  const row = (playlistId, action) => ({ setVideoId: 's', menu: { menuRenderer: { items: [
+    { menuNavigationItemRenderer: {} },
+    { menuServiceItemRenderer: { serviceEndpoint: { playlistEditEndpoint: { playlistId, actions: [{ action }] } } } },
+  ] } } });
+  assert.equal(L.canRemove(row('WL', 'ACTION_REMOVE_VIDEO'), 'WL'), true);
+  assert.equal(L.canRemove(row('WL', 'ACTION_REMOVE_VIDEO'), 'PLabc'), false);
+  assert.equal(L.canRemove(row('WL', 'ACTION_ADD_VIDEO'), 'WL'), false);
+  assert.equal(L.canRemove({ setVideoId: 's' }, 'WL'), false);
+  assert.equal(L.canRemove(undefined, 'WL'), false);
+});

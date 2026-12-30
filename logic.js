@@ -180,7 +180,17 @@
     }
   }
 
-  const api = {
+  // True when a row's own menu offers to remove it from this playlist, so it is one you can edit.
+  function canRemove(data, playlistId) {
+    const menu = data && data.menu && data.menu.menuRenderer;
+    return !!(data && data.setVideoId && menu) && (menu.items || []).some((item) => {
+      const service = item.menuServiceItemRenderer;
+      const edit = service && service.serviceEndpoint && service.serviceEndpoint.playlistEditEndpoint;
+      return !!edit && edit.playlistId === playlistId && (edit.actions || []).some((a) => a.action === 'ACTION_REMOVE_VIDEO');
+    });
+  }
+
+  const api = { canRemove,
     waitForAll, parseDuration, parseAgeRange, ageVerdict, isOlderThan, lookupAll, sortItems, selectWatched,
     buildMoveActions, buildRemoveActions, chunk,
   };

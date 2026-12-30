@@ -26,6 +26,8 @@
   .bar { position: absolute; left: 0; bottom: 0; height: 4px; background: #e11d1d; }
   .t { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
   .c { font-size: 12px; opacity: .65; }
+  ytd-playlist-video-renderer > #menu { width: 24px; margin-right: 8px; font-size: 22px; text-align: center; }
+  ytd-playlist-video-renderer > .plo-trash { margin-left: auto; }
 </style></head><body>
 <div class="top"><div class="search">Search</div></div>
 <div class="page">
@@ -61,8 +63,9 @@
   document.getElementById('count').textContent = videos.length + ' videos • Private';
   videos.forEach(([title, channel, secs, age, pct], i) => {
     const row = document.createElement('ytd-playlist-video-renderer');
-    row.innerHTML = `<div class="num">${i + 1}</div><div class="thumb">${art(hues[channel])}<span class="dur">${clock(secs)}</span>${pct ? `<div class="bar" style="width:${pct}%"></div>` : ''}</div><div><div class="t">${title.replace(/&/g, '&amp;')}</div><div class="c">${channel.replace(/&/g, '&amp;')} • ${age}</div></div>`;
+    row.innerHTML = `<div class="num">${i + 1}</div><div class="thumb">${art(hues[channel])}<span class="dur">${clock(secs)}</span>${pct ? `<div class="bar" style="width:${pct}%"></div>` : ''}</div><div><div class="t">${title.replace(/&/g, '&amp;')}</div><div class="c">${channel.replace(/&/g, '&amp;')} • ${age}</div></div><div id="menu">⋮</div>`;
     row.data = {
+      menu: { menuRenderer: { items: [{ menuServiceItemRenderer: { serviceEndpoint: { playlistEditEndpoint: { playlistId: 'demo', actions: [{ action: 'ACTION_REMOVE_VIDEO' }] } } } }] } },
       videoId: 'v' + i, setVideoId: 's' + i, lengthSeconds: String(secs),
       title: { simpleText: title }, shortBylineText: { simpleText: channel }, videoInfo: { simpleText: age },
       thumbnailOverlays: pct ? [{ thumbnailOverlayResumePlaybackRenderer: { percentDurationWatched: pct } }] : [],

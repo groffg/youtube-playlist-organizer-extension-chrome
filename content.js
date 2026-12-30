@@ -17,6 +17,10 @@
   let mountedAt = 0;
   let placeTimer = null;
   let dialog = null;   // the open confirmation dialog: { listId, close }
+  const pending = new Set(); // setVideoIds being deleted with a row's trash button
+  const removed = new Set(); // setVideoIds it has deleted
+  let deletions = Promise.resolve(); // runs those deletes one at a time
+  let staleList = null; // a playlist deleted from before it had fully loaded
   let locale = { lang: 'en', dateLocale: 'en' };
   let t = I.translator('en');
 
@@ -26,7 +30,10 @@
   const listId = () => new URL(location.href).searchParams.get('list');
   const onPlaylistPage = () => location.pathname === '/playlist' && !!listId();
   const stillOn = (id) => onPlaylistPage() && listId() === id;
-  const rows = () => Array.from(document.querySelectorAll('ytd-playlist-video-renderer'));
+  const allRows = () => Array.from(document.querySelectorAll('ytd-playlist-video-renderer'));
+  const setIdOf = (row) => (row.data && row.data.setVideoId) || '';
+  const rows = () => allRows().filter((row) => !removed.has(setIdOf(row)));
+  const titleOf = (d) => (d && d.title && (d.title.simpleText || (d.title.runs && d.title.runs.map((r) => r.text).join('')))) || '';
 
   const cfg = (k) => (window.ytcfg && window.ytcfg.get ? window.ytcfg.get(k) : undefined);
 
@@ -176,7 +183,9 @@
   /* ---------- operations ---------- */
 
   async function run(fn) {
-    if (busy) return;
+    if (busy || pending.size) return;
+    // YouTube loads the rest of a list by position, so a delete can make it skip a video.
+    if (staleList === listId()) { setStatus(t('reloadFirst')); await sleep(1500); location.reload(); return; }
     busy = true; setButtons(false);
     try { await fn(); }
     catch (e) { setStatus(t('error', { message: e && e.message ? e.message : e }), true); }
@@ -248,9 +257,83 @@
     setStatus(t('removedReloading', { count: picked.length })); await sleep(600); location.reload();
   }
 
+  /* ---------- one-click delete on each row ---------- */
+
+  const TRASH = 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z';
+
+  // Ask YouTube's own list to drop the row, as it does after "Remove from" in the video's menu.
+  // If that stops working, the plo-removed class still hides the row.
+  function dropRow(row, setVideoId) {
+    const list = row.closest('ytd-playlist-video-list-renderer');
+    if (!list) return;
+    list.dispatchEvent(new CustomEvent('yt-action', {
+      bubbles: true,
+      composed: true,
+      detail: { actionName: 'yt-playlist-remove-videos-action', args: [{ playlistRemoveVideosAction: { setVideoIds: [setVideoId] } }], returnValue: [] },
+    }));
+  }
+
+  function deleteRow(row) {
+    const id = listId();
+    const data = row.data;
+    if (busy || !L.canRemove(data, id) || pending.has(data.setVideoId)) return;
+    const setVideoId = data.setVideoId;
+    const title = titleOf(data);
+    pending.add(setVideoId);
+    setButtons(false);
+    deletions = deletions.then(async () => {
+      try {
+        await editPlaylist(id, L.buildRemoveActions([setVideoId]));
+        if (hasMore()) staleList = id;
+        removed.add(setVideoId);
+        dropRow(row, setVideoId);
+        setStatus(t('removedOne', { title }));
+      } catch (e) {
+        setStatus(t('error', { message: e && e.message ? e.message : e }), true);
+        openPanel(true);
+      } finally {
+        pending.delete(setVideoId);
+        setButtons(!pending.size);
+      }
+    });
+  }
+
+  function trashButton(row) {
+    const b = el('button', { className: 'plo-trash', type: 'button', title: t('deleteVideo') });
+    b.setAttribute('aria-label', t('deleteVideo'));
+    b.append(icon(TRASH));
+    b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); deleteRow(row); });
+    return b;
+  }
+
+  // Put a trash button left of the menu on every video that can be removed from this playlist.
+  // YouTube adds and reuses rows as you scroll, so this re-runs every second.
+  function decorate() {
+    const id = listId();
+    allRows().forEach((row) => {
+      row.classList.toggle('plo-removed', removed.has(setIdOf(row)));
+      let b = row.querySelector(':scope > .plo-trash');
+      const menu = row.querySelector(':scope > #menu');
+      if (!menu || !L.canRemove(row.data, id)) { if (b) b.remove(); return; }
+      if (!b) { b = trashButton(row); menu.before(b); }
+      b.disabled = busy || pending.has(row.data.setVideoId);
+    });
+  }
+
   const clampInt = (v, lo, hi, dflt) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt; };
 
   /* ---------- UI (shadow DOM so YouTube's CSS cannot touch it) ---------- */
+
+  // The trash buttons sit inside YouTube's rows, so their style goes in the page itself.
+  const ROW_CSS = `
+    .plo-trash { flex: none; align-self: center; width: 40px; height: 40px; padding: 8px; border: 0; border-radius: 50%;
+                 background: transparent; color: var(--yt-spec-text-secondary, #606060); cursor: pointer; }
+    .plo-trash svg { display: block; width: 24px; height: 24px; fill: currentColor; }
+    .plo-trash:hover:not(:disabled) { background: #9e3b2c; color: #fff; }
+    .plo-trash:focus-visible { outline: 2px solid currentColor; }
+    .plo-trash:disabled { opacity: .35; cursor: default; }
+    ytd-playlist-video-renderer.plo-removed { display: none !important; }
+  `;
 
   const CSS = `
     :host { all: initial; display: block; }
@@ -261,12 +344,14 @@
     .wrap.docked { position: static; margin-top: 12px; width: 100%; flex-direction: column; }
     .dark .panel, .dark .modal { background: #212121; color: #f1f1f1; border-color: #3f3f3f; }
     .fab { border: 0; border-radius: 24px; padding: 13px 22px; font-size: 16px; font-weight: 600; letter-spacing: .01em;
-           cursor: pointer; background: #e11d1d; color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.35);
+           cursor: pointer; background: #9e3b2c; color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.35);
            display: flex; align-items: center; justify-content: center; gap: 10px; }
-    .fab:hover { background: #c81414; }
+    .fab:hover { background: #853023; }
     .fab:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     .fab svg { width: 22px; height: 22px; fill: currentColor; flex: none; }
-    .fab .caret { margin-left: auto; width: 14px; height: 14px; transition: transform .15s; }
+    .fab .caret { margin: -5px -10px -5px auto; width: 32px; height: 32px; padding: 2px; border-radius: 50%;
+                  background: rgba(255,255,255,.22); transition: transform .15s; }
+    .fab:hover .caret { background: rgba(255,255,255,.34); }
     .fab[aria-expanded=true] .caret { transform: rotate(180deg); }
     .docked .fab { width: 100%; min-height: 48px; box-shadow: none; }
     .panel { width: 290px; margin-bottom: 8px; padding: 14px; border-radius: 12px; border: 1px solid #ddd;
@@ -303,6 +388,24 @@
     return n;
   }
 
+  function icon(d, cls) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    if (cls) svg.setAttribute('class', cls);
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+    return svg;
+  }
+
+  function openPanel(open) {
+    if (!ui) return;
+    ui.panel.hidden = !open;
+    ui.fab.setAttribute('aria-expanded', String(open));
+  }
+
   function mount() {
     if (host) return;
     // Follow YouTube's own display language (changing it reloads the page).
@@ -317,19 +420,8 @@
     const panel = el('div', { className: 'panel', hidden: true });
     const fab = el('button', { className: 'fab', type: 'button' });
     fab.setAttribute('aria-expanded', 'false');
-    const icon = (d, cls) => {
-      const NS = 'http://www.w3.org/2000/svg';
-      const svg = document.createElementNS(NS, 'svg');
-      svg.setAttribute('viewBox', '0 0 24 24');
-      svg.setAttribute('aria-hidden', 'true');
-      if (cls) svg.setAttribute('class', cls);
-      const path = document.createElementNS(NS, 'path');
-      path.setAttribute('d', d);
-      svg.append(path);
-      return svg;
-    };
     fab.append(icon('M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z'), el('span', { textContent: t('organize') }), icon('M7 10l5 5 5-5z', 'caret'));
-    fab.addEventListener('click', () => { panel.hidden = !panel.hidden; fab.setAttribute('aria-expanded', String(!panel.hidden)); });
+    fab.addEventListener('click', () => openPanel(panel.hidden));
 
     const btn = (label, fn, cls) => {
       const b = el('button', { className: 'act ' + (cls || ''), textContent: label });
@@ -356,15 +448,22 @@
 
     wrap.append(panel, fab);
     root.append(wrap);
+    document.head.append(el('style', { id: 'plo-row-style', textContent: ROW_CSS }));
     mountedAt = Date.now();
-    ui = { root, wrap, panel, status, days, pct, buttons: () => root.querySelectorAll('button.act') };
+    ui = { root, wrap, panel, fab, status, days, pct, buttons: () => root.querySelectorAll('button.act') };
     place();
-    placeTimer = setInterval(place, 1000);
+    decorate();
+    placeTimer = setInterval(() => { place(); decorate(); }, 1000);
     syncTheme();
     new MutationObserver(syncTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['dark'] });
   }
 
-  function unmount() { clearInterval(placeTimer); if (host) { host.remove(); host = null; ui = null; } }
+  function unmount() {
+    clearInterval(placeTimer);
+    if (!host) return;
+    document.querySelectorAll('.plo-trash, #plo-row-style').forEach((n) => n.remove());
+    host.remove(); host = null; ui = null;
+  }
 
   // Dock under the Play all / Shuffle row. YouTube has two header layouts: Watch Later and some
   // playlists use ytd-playlist-header-renderer (.play-menu); others use yt-page-header-view-model
@@ -390,7 +489,11 @@
   }
   function syncTheme() { if (ui) ui.wrap.classList.toggle('dark', document.documentElement.hasAttribute('dark')); }
   function setStatus(msg, isErr) { if (ui) { ui.status.textContent = msg; ui.status.classList.toggle('err', !!isErr); } }
-  function setButtons(on) { if (ui) ui.buttons().forEach((b) => { b.disabled = !on; }); }
+  function setButtons(on) {
+    if (!ui) return;
+    ui.buttons().forEach((b) => { b.disabled = !on; });
+    decorate();
+  }
 
   function confirmDialog(picked, intro, unchecked, total) {
     return new Promise((resolve) => {
