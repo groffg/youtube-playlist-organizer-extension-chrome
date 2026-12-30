@@ -180,7 +180,104 @@
     }
   }
 
-  const api = {
+  // True when a row's own menu offers to remove it from this playlist, so it is one you can edit.
+  function canRemove(data, playlistId) {
+    const menu = data && data.menu && data.menu.menuRenderer;
+    return !!(data && data.setVideoId && menu) && (menu.items || []).some((item) => {
+      const service = item.menuServiceItemRenderer;
+      const edit = service && service.serviceEndpoint && service.serviceEndpoint.playlistEditEndpoint;
+      return !!edit && edit.playlistId === playlistId && (edit.actions || []).some((a) => a.action === 'ACTION_REMOVE_VIDEO');
+    });
+  }
+
+  /* ---------- YouTube's newer playlist layout ("lockup" view models) ---------- */
+
+  // The playlist entry's ID (setVideoId), taken from a command that edits this playlist, wherever
+  // in the video's data YouTube keeps it. '' when there is none: you cannot edit this playlist.
+  function entryId(data, playlistId) {
+    if (!data || typeof data !== 'object') return '';
+    const edit = data.playlistEditEndpoint;
+    if (edit && edit.playlistId === playlistId) {
+      const remove = (edit.actions || []).find((a) => a.action === 'ACTION_REMOVE_VIDEO' && a.setVideoId);
+      if (remove) return remove.setVideoId;
+    }
+    for (const key in data) {
+      const found = entryId(data[key], playlistId);
+      if (found) return found;
+    }
+    return '';
+  }
+
+  // One video of the new layout, in the shape the sorting and selection helpers use.
+  function parseLockup(vm, playlistId, lang) {
+    const meta = (vm.metadata && vm.metadata.lockupMetadataViewModel) || {};
+    const content = meta.metadata && meta.metadata.contentMetadataViewModel;
+    const lines = ((content && content.metadataRows) || [])
+      .map((row) => (row.metadataParts || []).map((p) => (p.text && p.text.content) || '').filter(Boolean))
+      .filter((parts) => parts.length);
+    const thumb = vm.contentImage && vm.contentImage.thumbnailViewModel;
+    let duration = null;
+    let watchedPercent = null;
+    ((thumb && thumb.overlays) || []).forEach((o) => {
+      const bottom = o.thumbnailBottomOverlayViewModel;
+      if (!bottom) return;
+      (bottom.badges || []).forEach((b) => {
+        const d = parseDuration(b.thumbnailBadgeViewModel && b.thumbnailBadgeViewModel.text);
+        if (d != null) duration = d;
+      });
+      const bar = bottom.progressBar && bottom.progressBar.thumbnailOverlayProgressBarViewModel;
+      if (bar && Number.isFinite(Number(bar.startPercent))) watchedPercent = Number(bar.startPercent);
+    });
+    // Lines are the channel, then "views, age". Some lists leave the channel out.
+    const last = lines.length ? lines[lines.length - 1] : [];
+    const ageRange = parseAgeRange(last.join(' • '), lang);
+    return {
+      videoId: vm.contentId || '',
+      setVideoId: entryId(vm, playlistId),
+      title: (meta.title && meta.title.content) || '(untitled)',
+      channel: lines.length > 1 ? lines[0][0] : '',
+      duration,
+      watchedPercent,
+      ageRange,
+      published: ageRange ? last[last.length - 1] : '',
+      // No length and no age: a premiere or live stream, which "remove old" must leave alone.
+      upcoming: duration == null && !ageRange,
+    };
+  }
+
+  // True when the list begins with exactly the videos shown on the page, in the same order.
+  const matchesShown = (items, shown) => items.length >= shown.length
+    && shown.every((videoId, i) => items[i].videoId === videoId);
+
+  // The entry for the last of the rows shown (their videoIds, top down). If the page and the list
+  // disagree, only a video saved once is certain; otherwise null rather than guess between copies.
+  function pickEntry(items, shown) {
+    if (matchesShown(items, shown)) return items[shown.length - 1] || null;
+    const copies = items.filter((it) => it.videoId === shown[shown.length - 1]);
+    return copies.length === 1 ? copies[0] : null;
+  }
+
+  // The videos in one page of a playlist response (either layout), and the token for the next page.
+  function readPage(json) {
+    const videos = [];
+    let token = '';
+    const findToken = (node) => {
+      if (!node || typeof node !== 'object' || token) return;
+      if (node.continuationCommand && node.continuationCommand.token) token = node.continuationCommand.token;
+      else Object.values(node).forEach(findToken);
+    };
+    (function walk(node) {
+      if (!node || typeof node !== 'object') return;
+      if (node.lockupViewModel) {
+        if (node.lockupViewModel.contentType === 'LOCKUP_CONTENT_TYPE_VIDEO') videos.push({ lockup: node.lockupViewModel });
+      } else if (node.playlistVideoRenderer) videos.push({ classic: node.playlistVideoRenderer });
+      else if (node.continuationItemViewModel || node.continuationItemRenderer) findToken(node);
+      else Object.values(node).forEach(walk);
+    })(json && (json.onResponseReceivedActions || json.contents));
+    return { videos, token };
+  }
+
+  const api = { entryId, parseLockup, readPage, canRemove, matchesShown, pickEntry,
     waitForAll, parseDuration, parseAgeRange, ageVerdict, isOlderThan, lookupAll, sortItems, selectWatched,
     buildMoveActions, buildRemoveActions, chunk,
   };

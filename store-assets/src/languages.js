@@ -26,5 +26,5 @@ const cards = SHOWN.map(([key, label]) => {
 shoot(page('linear-gradient(135deg,#2a2b36,#111116)', '#fff', 'Speaks your language', 'English plus Spanish, German, French, Portuguese, Japanese, Korean, Chinese and Vietnamese', cards,
   `.card{background:#212121;border:1px solid #444;border-radius:14px;padding:14px;height:316px;display:flex;flex-direction:column;gap:4px}.name{font-size:17px;font-weight:700}
 h3{font-size:11px;text-transform:uppercase;opacity:.65;margin-top:4px}.row{display:flex;gap:6px}.row span{flex:1;border:1px solid #777;border-radius:8px;padding:4px 6px;font-size:12px;text-align:center}
-.danger span{border-color:#ff8a80;color:#ff8a80}.fab{margin-top:auto;background:#e11d1d;border-radius:22px;padding:7px;font-weight:600;font-size:14px;text-align:center}`),
+.danger span{border-color:#ff8a80;color:#ff8a80}.fab{margin-top:auto;background:#9e3b2c;border-radius:22px;padding:7px;font-weight:600;font-size:14px;text-align:center}`),
   path.join(root, 'store-assets', 'screenshot4-languages.png'));

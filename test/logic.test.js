@@ -148,3 +148,66 @@ test('waitForAll settles quickly when everything is already loaded', async () =>
   assert.equal(await L.waitForAll(page, opts), 100);
   assert.equal(page.ticks(), 3);
 });
+
+test('canRemove: only rows whose menu can remove them from this playlist', () => {
+  const row = (playlistId, action) => ({ setVideoId: 's', menu: { menuRenderer: { items: [
+    { menuNavigationItemRenderer: {} },
+    { menuServiceItemRenderer: { serviceEndpoint: { playlistEditEndpoint: { playlistId, actions: [{ action }] } } } },
+  ] } } });
+  assert.equal(L.canRemove(row('WL', 'ACTION_REMOVE_VIDEO'), 'WL'), true);
+  assert.equal(L.canRemove(row('WL', 'ACTION_REMOVE_VIDEO'), 'PLabc'), false);
+  assert.equal(L.canRemove(row('WL', 'ACTION_ADD_VIDEO'), 'WL'), false);
+  assert.equal(L.canRemove({ setVideoId: 's' }, 'WL'), false);
+  assert.equal(L.canRemove(undefined, 'WL'), false);
+});
+
+// Shaped like YouTube's new-layout data. The remove command is modelled on the classic row menu.
+const lockup = ({ id = 'vid', lines = [['Chan'], ['5.5M', '3w ago']], badge = '2:01', percent, entry } = {}) => ({
+  contentId: id,
+  contentType: 'LOCKUP_CONTENT_TYPE_VIDEO',
+  contentImage: { thumbnailViewModel: { overlays: [{ thumbnailBottomOverlayViewModel: {
+    badges: [{ thumbnailBadgeViewModel: { text: badge } }],
+    ...(percent == null ? {} : { progressBar: { thumbnailOverlayProgressBarViewModel: { startPercent: percent } } }),
+  } }] } },
+  metadata: { lockupMetadataViewModel: {
+    title: { content: 'Title' },
+    metadata: { contentMetadataViewModel: { metadataRows: lines.map((l) => ({ metadataParts: l.map((content) => ({ text: { content } })) })) } },
+    menuButton: entry ? { listItems: [{ onTap: { playlistEditEndpoint: { playlistId: 'PL1', actions: [{ action: 'ACTION_REMOVE_VIDEO', setVideoId: entry }] } } }] } : {},
+  } },
+});
+
+test('parseLockup reads a video of the new layout', () => {
+  const item = L.parseLockup(lockup({ percent: 92, entry: 'E1' }), 'PL1', 'en');
+  assert.deepEqual([item.videoId, item.setVideoId, item.title, item.channel, item.duration, item.watchedPercent, item.published, item.upcoming],
+    ['vid', 'E1', 'Title', 'Chan', 121, 92, '3w ago', false]);
+  assert.ok(item.ageRange);
+  const bare = L.parseLockup(lockup({ lines: [['5.5M', '3w ago']] }), 'PL1', 'en');
+  assert.deepEqual([bare.setVideoId, bare.channel, bare.watchedPercent], ['', '', null]);
+  assert.equal(L.parseLockup(lockup({ lines: [['Chan']], badge: 'LIVE' }), 'PL1', 'en').upcoming, true);
+});
+
+test('entryId only accepts a remove command for this playlist', () => {
+  assert.equal(L.entryId(lockup({ entry: 'E1' }), 'PL1'), 'E1');
+  assert.equal(L.entryId(lockup({ entry: 'E1' }), 'PL2'), '');
+  assert.equal(L.entryId(lockup(), 'PL1'), '');
+});
+
+test('readPage returns videos of either layout and the next page token', () => {
+  const next = { continuationItemViewModel: { continuationCommand: { innertubeCommand: { continuationCommand: { token: 'T' } } } } };
+  const first = L.readPage({ contents: { a: [{ itemSectionRenderer: { contents: [{ lockupViewModel: lockup() }, { playlistVideoRenderer: { videoId: 'c' } }] } }, next] } });
+  assert.deepEqual([first.videos.length, first.token], [2, 'T']);
+  const last = L.readPage({ contents: {}, onResponseReceivedActions: [{ appendContinuationItemsAction: { continuationItems: [{ lockupViewModel: lockup() }] } }] });
+  assert.deepEqual([last.videos.length, last.token], [1, '']);
+});
+
+test('pickEntry tells two copies of a video apart by position, and will not guess', () => {
+  const e = (videoId, setVideoId) => ({ videoId, setVideoId });
+  const items = [e('a', 's1'), e('b', 's2'), e('a', 's3')];
+  assert.equal(L.pickEntry(items, ['a']).setVideoId, 's1');
+  assert.equal(L.pickEntry(items, ['a', 'b', 'a']).setVideoId, 's3');
+  // The page shows an order the list no longer has.
+  assert.equal(L.pickEntry(items, ['a', 'a']), null);
+  assert.equal(L.pickEntry(items, ['a', 'a', 'b']).setVideoId, 's2');
+  assert.equal(L.pickEntry(items, ['z']), null);
+  assert.equal(L.matchesShown(items.slice(0, 1), ['a', 'b']), false);
+});
