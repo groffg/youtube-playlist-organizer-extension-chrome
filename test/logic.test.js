@@ -199,3 +199,15 @@ test('readPage returns videos of either layout and the next page token', () => {
   const last = L.readPage({ contents: {}, onResponseReceivedActions: [{ appendContinuationItemsAction: { continuationItems: [{ lockupViewModel: lockup() }] } }] });
   assert.deepEqual([last.videos.length, last.token], [1, '']);
 });
+
+test('pickEntry tells two copies of a video apart by position, and will not guess', () => {
+  const e = (videoId, setVideoId) => ({ videoId, setVideoId });
+  const items = [e('a', 's1'), e('b', 's2'), e('a', 's3')];
+  assert.equal(L.pickEntry(items, ['a']).setVideoId, 's1');
+  assert.equal(L.pickEntry(items, ['a', 'b', 'a']).setVideoId, 's3');
+  // The page shows an order the list no longer has.
+  assert.equal(L.pickEntry(items, ['a', 'a']), null);
+  assert.equal(L.pickEntry(items, ['a', 'a', 'b']).setVideoId, 's2');
+  assert.equal(L.pickEntry(items, ['z']), null);
+  assert.equal(L.matchesShown(items.slice(0, 1), ['a', 'b']), false);
+});

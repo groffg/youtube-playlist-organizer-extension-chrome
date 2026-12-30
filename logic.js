@@ -245,6 +245,18 @@
     };
   }
 
+  // True when the list begins with exactly the videos shown on the page, in the same order.
+  const matchesShown = (items, shown) => items.length >= shown.length
+    && shown.every((videoId, i) => items[i].videoId === videoId);
+
+  // The entry for the last of the rows shown (their videoIds, top down). If the page and the list
+  // disagree, only a video saved once is certain; otherwise null rather than guess between copies.
+  function pickEntry(items, shown) {
+    if (matchesShown(items, shown)) return items[shown.length - 1] || null;
+    const copies = items.filter((it) => it.videoId === shown[shown.length - 1]);
+    return copies.length === 1 ? copies[0] : null;
+  }
+
   // The videos in one page of a playlist response (either layout), and the token for the next page.
   function readPage(json) {
     const videos = [];
@@ -265,7 +277,7 @@
     return { videos, token };
   }
 
-  const api = { entryId, parseLockup, readPage, canRemove,
+  const api = { entryId, parseLockup, readPage, canRemove, matchesShown, pickEntry,
     waitForAll, parseDuration, parseAgeRange, ageVerdict, isOlderThan, lookupAll, sortItems, selectWatched,
     buildMoveActions, buildRemoveActions, chunk,
   };

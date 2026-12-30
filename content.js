@@ -10,6 +10,8 @@
   const ORIGIN = 'https://www.youtube.com';
   const BATCH = 50;
   const LISTED = 12; // videos named in the confirmation dialog
+  const TIMEOUT = 30000; // ms to wait for YouTube to answer a request
+  const FADE = 450; // ms a deleted row takes to fade out
 
   let host = null;     // shadow host element
   let ui = null;       // refs into the shadow DOM
@@ -17,8 +19,12 @@
   let mountedAt = 0;
   let placeTimer = null;
   let dialog = null;   // the open confirmation dialog: { listId, close }
-  const pending = new Set(); // setVideoIds being deleted with a row's trash button
+  // A row being deleted with its trash button is keyed by setVideoId in the current layout, which
+  // reuses row elements, and by the row element in the newer one, whose rows carry no data.
+  const pending = new Set(); // waiting for YouTube
+  const fading = new Set(); // deleted, fading out
   const removed = new Set(); // setVideoIds it has deleted
+  const goneRows = new WeakMap(); // newer layout: hidden row -> the videoId it showed
   let deletions = Promise.resolve(); // runs those deletes one at a time
   let staleList = null; // a playlist deleted from before it had fully loaded
   let lockupList = null; // the new layout's videos: { id, items (null while fetching) }
@@ -40,6 +46,7 @@
     const a = row.querySelector('a[href*="/watch"]');
     return !!a && new URL(a.href, ORIGIN).searchParams.get('list') === id;
   });
+  const lockupVideoId = (row) => new URL(row.querySelector('a[href*="/watch"]').href, ORIGIN).searchParams.get('v');
   const isNewLayout = () => !allRows().some((row) => row.offsetParent !== null) && lockupRows(listId()).length > 0;
   const titleOf = (d) => (d && d.title && (d.title.simpleText || (d.title.runs && d.title.runs.map((r) => r.text).join('')))) || '';
 
@@ -157,12 +164,20 @@
 
     const key = cfg('INNERTUBE_API_KEY');
     const url = ORIGIN + '/youtubei/v1/' + endpoint + '?prettyPrint=false' + (key ? '&key=' + encodeURIComponent(key) : '');
-    const res = await fetch(url, {
-      method: 'POST', credentials: 'include', headers,
-      body: JSON.stringify({ context, ...body }),
-    });
-    if (!res.ok) throw new Error(t('refused', { status: res.status }));
-    return res.json();
+    try {
+      const res = await fetch(url, {
+        method: 'POST', credentials: 'include', headers,
+        body: JSON.stringify({ context, ...body }), signal: AbortSignal.timeout(TIMEOUT),
+      });
+      if (!res.ok) throw new Error(t('refused', { status: res.status }));
+      return await res.json();
+    } catch (e) {
+      if (e.name !== 'TimeoutError') throw e;
+      // The request may still have reached YouTube, so its outcome is unknown.
+      const err = new Error(t('timedOut'));
+      err.timedOut = true;
+      throw err;
+    }
   }
 
   async function editPlaylist(playlistId, actions) {
@@ -171,7 +186,8 @@
   }
 
   // The whole playlist, page by page, for the new layout. Returns the complete list or throws.
-  async function fetchPlaylist(id, onProgress) {
+  // With `enough`, stops at the first page that satisfies it and returns the list so far.
+  async function fetchPlaylist(id, onProgress, enough) {
     const lang = cfg('HL') || document.documentElement.lang;
     const items = [];
     const seen = new Set();
@@ -186,6 +202,7 @@
       if (!stillOn(id)) throw new Error(t('leftPlaylist'));
       if (page.token && seen.has(page.token)) throw new Error(t('stalled', { count: items.length }));
       seen.add(page.token);
+      if (enough && enough(items.filter((it) => it.videoId && !removed.has(it.setVideoId)))) break;
       body = page.token ? { continuation: page.token } : null;
     }
     return items.filter((it) => it.videoId && !removed.has(it.setVideoId));
@@ -308,36 +325,54 @@
     }));
   }
 
-  // entry() returns { setVideoId, title } for the video the row shows now, or null.
-  function deleteRow(row, entry) {
+  // The entry a newer-layout row stands for, from a list fetched now: the one loaded with the page
+  // goes stale, and a video saved twice has two entries that only their position tells apart.
+  async function findEntry(id, row, videoId) {
+    const found = lockupRows(id).filter((r) => goneRows.get(r) !== lockupVideoId(r));
+    const shown = found.slice(0, found.indexOf(row) + 1).map(lockupVideoId);
+    if (shown[shown.length - 1] !== videoId) throw new Error(t('listChanged'));
+    const items = await fetchPlaylist(id, null, (list) => L.matchesShown(list, shown));
+    const video = L.pickEntry(items, shown);
+    if (!video || !video.setVideoId) throw new Error(t('listChanged'));
+    return video;
+  }
+
+  // key marks the row while it is deleted (see pending); find() resolves to { setVideoId, title }.
+  function deleteRow(row, key, find) {
     const id = listId();
-    const video = entry();
-    if (busy || !video || pending.has(video.setVideoId)) return;
-    const { setVideoId, title } = video;
-    pending.add(setVideoId);
+    if (busy || pending.has(key) || fading.has(key)) return;
+    pending.add(key);
     setButtons(false);
     deletions = deletions.then(async () => {
       try {
+        const { setVideoId, title } = await find();
         await editPlaylist(id, L.buildRemoveActions([setVideoId]));
         if (!isNewLayout() && hasMore()) staleList = id;
+        pending.delete(key);
+        fading.add(key);
+        decorate();
+        await sleep(FADE);
         removed.add(setVideoId);
+        if (row.matches('yt-lockup-view-model')) goneRows.set(row, lockupVideoId(row));
         dropRow(row, setVideoId);
         setStatus(t('removedOne', { title }));
       } catch (e) {
+        if (e && e.timedOut) staleList = id;
         setStatus(t('error', { message: e && e.message ? e.message : e }), true);
         openPanel(true);
       } finally {
-        pending.delete(setVideoId);
+        pending.delete(key);
+        fading.delete(key);
         setButtons(!pending.size);
       }
     });
   }
 
-  function trashButton(row, entry) {
+  function trashButton(onClick) {
     const b = el('button', { className: 'plo-trash', type: 'button', title: t('deleteVideo') });
     b.setAttribute('aria-label', t('deleteVideo'));
     b.append(icon(TRASH));
-    b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); deleteRow(row, entry); });
+    b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); onClick(); });
     return b;
   }
 
@@ -347,15 +382,22 @@
     const id = listId();
     decorateLockups(id);
     allRows().forEach((row) => {
-      row.classList.toggle('plo-removed', removed.has(setIdOf(row)));
+      const key = setIdOf(row);
+      row.classList.toggle('plo-removed', removed.has(key));
+      row.classList.toggle('plo-deleting', pending.has(key) || fading.has(key));
+      row.classList.toggle('plo-fading', fading.has(key));
       let b = row.querySelector(':scope > .plo-trash');
       const menu = row.querySelector(':scope > #menu');
       if (!menu || !L.canRemove(row.data, id)) { if (b) b.remove(); return; }
       if (!b) {
-        b = trashButton(row, () => (L.canRemove(row.data, listId()) ? { setVideoId: row.data.setVideoId, title: titleOf(row.data) } : null));
+        b = trashButton(() => {
+          if (!L.canRemove(row.data, listId())) return;
+          const video = { setVideoId: row.data.setVideoId, title: titleOf(row.data) };
+          deleteRow(row, video.setVideoId, async () => video);
+        });
         menu.before(b);
       }
-      b.disabled = busy || pending.has(row.data.setVideoId);
+      b.disabled = busy || pending.has(key) || fading.has(key);
     });
   }
 
@@ -377,20 +419,26 @@
 
     // Match rows to fetched videos in order, so that a video saved twice keeps its own entry.
     const queues = new Map();
-    lockupList.items.forEach((it) => { if (!queues.has(it.videoId)) queues.set(it.videoId, []); queues.get(it.videoId).push(it); });
+    lockupList.items.filter((it) => !removed.has(it.setVideoId)).forEach((it) => { if (!queues.has(it.videoId)) queues.set(it.videoId, []); queues.get(it.videoId).push(it); });
     found.forEach((row) => {
-      const videoId = new URL(row.querySelector('a[href*="/watch"]').href, ORIGIN).searchParams.get('v');
-      const video = (queues.get(videoId) || []).shift();
-      row.classList.toggle('plo-removed', !!video && removed.has(video.setVideoId));
+      const videoId = lockupVideoId(row);
+      const gone = goneRows.get(row) === videoId;
+      row.classList.toggle('plo-removed', gone);
+      row.classList.toggle('plo-deleting', pending.has(row) || fading.has(row));
+      row.classList.toggle('plo-fading', fading.has(row));
       let b = row.querySelector('.plo-trash');
+      if (gone) return;
+      const video = (queues.get(videoId) || []).shift();
       const more = row.querySelector('yt-lockup-metadata-view-model button-view-model');
       if (!video || !video.setVideoId || !more) { if (b) b.remove(); return; }
       if (!b) {
-        b = trashButton(row, () => b.video);
+        b = trashButton(() => {
+          const shown = lockupVideoId(row);
+          deleteRow(row, row, () => findEntry(listId(), row, shown));
+        });
         more.parentElement.before(b);
       }
-      b.video = video;
-      b.disabled = busy || pending.has(video.setVideoId);
+      b.disabled = busy || pending.has(row) || fading.has(row);
     });
   }
 
@@ -408,6 +456,15 @@
     .plo-trash:disabled { opacity: .35; cursor: default; }
     yt-lockup-metadata-view-model .plo-trash { align-self: flex-start; margin: 0 32px 0 auto; }
     ytd-playlist-video-renderer.plo-removed, yt-lockup-view-model.plo-removed { display: none !important; }
+    ytd-playlist-video-renderer.plo-deleting, yt-lockup-view-model.plo-deleting {
+      outline: 2px solid #d93025; outline-offset: -2px; border-radius: 8px; background: rgba(217,48,37,.1); }
+    yt-lockup-view-model.plo-deleting { display: block; }
+    ytd-playlist-video-renderer.plo-fading, yt-lockup-view-model.plo-fading {
+      opacity: 0; transform: scale(.97); pointer-events: none;
+      transition: opacity ${FADE}ms ease-in, transform ${FADE}ms ease-in; }
+    @media (prefers-reduced-motion: reduce) {
+      ytd-playlist-video-renderer.plo-fading, yt-lockup-view-model.plo-fading { transition: none; }
+    }
   `;
 
   const CSS = `

@@ -51,6 +51,8 @@
       deleteVideo: 'Remove from playlist',
       removedOne: 'Removed: {title}',
       reloadFirst: 'Reloading the list after your removals. Try again once the page is back.',
+      timedOut: 'YouTube did not answer in time. Reload the page to check the list.',
+      listChanged: 'The list has changed. Reload the page and try again.',
     },
     es: {
       organize: 'Organizar lista',
@@ -97,6 +99,8 @@
       deleteVideo: 'Quitar de la lista',
       removedOne: 'Quitado: {title}',
       reloadFirst: 'Recargando la lista tras los vídeos quitados. Vuelve a intentarlo cuando cargue la página.',
+      timedOut: 'YouTube no respondió a tiempo. Vuelve a cargar la página para comprobar la lista.',
+      listChanged: 'La lista ha cambiado. Vuelve a cargar la página e inténtalo de nuevo.',
     },
     fr: {
       organize: 'Organiser la playlist',
@@ -143,6 +147,8 @@
       deleteVideo: 'Retirer de la playlist',
       removedOne: 'Retirée : {title}',
       reloadFirst: 'Rechargement de la liste après vos retraits. Réessayez une fois la page affichée.',
+      timedOut: 'YouTube n’a pas répondu à temps. Rechargez la page pour vérifier la liste.',
+      listChanged: 'La liste a changé. Rechargez la page et réessayez.',
     },
     ko: {
       organize: '재생목록 정리',
@@ -189,6 +195,8 @@
       deleteVideo: '재생목록에서 삭제',
       removedOne: '삭제됨: {title}',
       reloadFirst: '삭제 후 목록을 새로고침합니다. 페이지가 다시 열리면 한 번 더 시도해 주세요.',
+      timedOut: 'YouTube가 제때 응답하지 않았습니다. 페이지를 새로고침하여 목록을 확인하세요.',
+      listChanged: '목록이 변경되었습니다. 페이지를 새로고침한 후 다시 시도하세요.',
     },
     ja: {
       organize: '再生リストを整理',
@@ -235,6 +243,8 @@
       deleteVideo: '再生リストから削除',
       removedOne: '削除しました: {title}',
       reloadFirst: '削除を反映するため一覧を再読み込みします。ページが表示されたら、もう一度お試しください。',
+      timedOut: 'YouTube から時間内に応答がありませんでした。ページを再読み込みして一覧を確認してください。',
+      listChanged: '一覧が変更されています。ページを再読み込みしてからもう一度お試しください。',
     },
     de: {
       organize: 'Playlist organisieren',
@@ -281,6 +291,8 @@
       deleteVideo: 'Aus Playlist entfernen',
       removedOne: 'Entfernt: {title}',
       reloadFirst: 'Die Liste wird nach dem Entfernen neu geladen. Versuche es erneut, sobald die Seite wieder da ist.',
+      timedOut: 'YouTube hat nicht rechtzeitig geantwortet. Lade die Seite neu, um die Liste zu prüfen.',
+      listChanged: 'Die Liste hat sich geändert. Lade die Seite neu und versuche es noch einmal.',
     },
     vi: {
       organize: 'Sắp xếp danh sách phát',
@@ -327,6 +339,8 @@
       deleteVideo: 'Xóa khỏi danh sách phát',
       removedOne: 'Đã xóa: {title}',
       reloadFirst: 'Đang tải lại danh sách sau khi xóa. Hãy thử lại khi trang đã tải xong.',
+      timedOut: 'YouTube không phản hồi kịp thời. Hãy tải lại trang để kiểm tra danh sách.',
+      listChanged: 'Danh sách đã thay đổi. Hãy tải lại trang rồi thử lại.',
     },
     zh_CN: {
       organize: '整理播放列表',
@@ -373,6 +387,8 @@
       deleteVideo: '从播放列表中移除',
       removedOne: '已移除：{title}',
       reloadFirst: '移除视频后需要重新加载列表。页面加载完成后请重试。',
+      timedOut: 'YouTube 未及时响应。请重新加载页面以检查列表。',
+      listChanged: '列表已发生变化。请重新加载页面后再试。',
     },
     zh_TW: {
       organize: '整理播放清單',
@@ -419,6 +435,8 @@
       deleteVideo: '從播放清單中移除',
       removedOne: '已移除：{title}',
       reloadFirst: '移除影片後需要重新載入清單。頁面載入完成後請再試一次。',
+      timedOut: 'YouTube 未及時回應。請重新載入頁面以檢查清單。',
+      listChanged: '清單已變更。請重新載入頁面後再試一次。',
     },
     pt_BR: {
       organize: 'Organizar playlist',
@@ -465,6 +483,8 @@
       deleteVideo: 'Remover da playlist',
       removedOne: 'Removido: {title}',
       reloadFirst: 'Recarregando a lista após as remoções. Tente de novo quando a página voltar.',
+      timedOut: 'O YouTube não respondeu a tempo. Recarregue a página para conferir a lista.',
+      listChanged: 'A lista mudou. Recarregue a página e tente novamente.',
     },
     pt_PT: {
       organize: 'Organizar playlist',
@@ -511,6 +531,8 @@
       deleteVideo: 'Remover da playlist',
       removedOne: 'Removido: {title}',
       reloadFirst: 'A recarregar a lista após as remoções. Tente novamente quando a página voltar.',
+      timedOut: 'O YouTube não respondeu a tempo. Recarregue a página para verificar a lista.',
+      listChanged: 'A lista mudou. Recarregue a página e tente novamente.',
     },
   };
 
